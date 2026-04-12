@@ -2,11 +2,9 @@
 
 # `✂️ Unicode Segmentation`
 
-**Split strings on Grapheme Cluster, Word, or Sentence boundaries, according to the [Unicode Standard Annex #29](https://www.unicode.org/reports/tr29/) rules.**
+**A lightweight implementation of the [Unicode Text Segmentation (UAX #29)](https://www.unicode.org/reports/tr29/)**
 
 </div>
-
-A lightweight implementation of UAX #29
 
 - **Spec compliant**: Up-to-date Unicode data, verified by the official Unicode test suites, fuzzed against Rust's own unicode segmentation, and maintains 100% test coverage.
 
@@ -20,11 +18,82 @@ A lightweight implementation of UAX #29
 
 - **Modern Luau**: It's fully type-checked, runs on the new solver, and takes advantage of modern Luau features.
 
+## Quick Start
+
+```luau
+local segmenter = require("@pkg/segmenter")
+
+local graphemes = segmenter.splitGraphemes("a̐éö̲\r\n")
+local words = segmenter.words("Hello, world!")
+local sentences = segmenter.splitSentences("Hello!  Next")
+```
+
+## API
+
+All segment indices are **1-based byte offsets** in the original string.
+
+### Segment Types
+
+- `Segment`: `{ segment: string, index: number }`
+- `WordSegment`: `{ segment: string, index: number, isWordLike: boolean }`
+
+### Grapheme Segmentation
+
+- `segmenter.graphemes(input: string): { Segment }`
+- `segmenter.splitGraphemes(input: string): { string }`
+- `segmenter.countGraphemes(input: string): number`
+
+### Word Segmentation
+
+- `segmenter.words(input: string): { WordSegment }`
+- `segmenter.splitWords(input: string): { string }`
+- `segmenter.countWords(input: string): number`
+
+### Sentence Segmentation
+
+- `segmenter.sentences(input: string): { Segment }`
+- `segmenter.splitSentences(input: string): { string }`
+- `segmenter.countSentences(input: string): number`
+
+### Category Lookups
+
+Each category lookup returns a numeric enum value; use the matching enum table
+to interpret it:
+
+- `segmenter.graphemeCategory(codepoint: number): number`
+- `segmenter.wordCategory(codepoint: number): number`
+- `segmenter.sentenceCategory(codepoint: number): number`
+- `segmenter.GraphemeCategory`
+- `segmenter.WordCategory`
+- `segmenter.SentenceCategory`
+
+## Testing
+
+Run the full test suite:
+
+```shell
+lute test tests
+```
+
 ## Unicode® Version
 
 Unicode® 17.0.0
 
 Unicode® Standard Annex \#29 - [Revision 47](https://www.unicode.org/reports/tr29/tr29-47.html) (2025-08-17)
+
+## Regenerating Unicode Data
+
+```shell
+lute run fetch-data
+lute run generate
+stylua .
+```
+
+## Runtime Compatibility
+
+This library runs in any Luau runtime that supports `buffer`, `utf8`, `bit32`,
+and the standard `string`/`table` APIs. It is designed to run both in Lute and
+on Roblox.
 
 ## Optional Exhaustive Word Fuzzing
 
@@ -54,4 +123,4 @@ Luau output, and diff) in a temporary directory.
 ## Acknowledgments
 
 - **The Rust Unicode team ([@unicode-rs](https://github.com/unicode-rs))**:\
-   The implementation is based heavily on Rust's [unicode-segmentation] library.
+   The implementation is based heavily on Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) library.
