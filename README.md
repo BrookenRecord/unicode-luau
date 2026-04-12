@@ -48,6 +48,15 @@ segmenter.wordCategory(string.byte("A"))
 -- => segmenter.WordCategory.ALetter
 ```
 
+## Installation (Wally)
+
+Add the dependency to your `wally.toml`:
+
+```toml
+[dependencies]
+UnicodeSegmentation = "grilme99/unicode-segmentation@1.0.0"
+```
+
 ## API
 
 All segment indices are **1-based byte offsets** in the original string.
