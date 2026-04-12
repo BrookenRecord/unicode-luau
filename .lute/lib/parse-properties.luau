@@ -54,7 +54,10 @@ local function isInteresting(interesting: { string }?, propKey: string, propName
 	return false
 end
 
-local function parseProperties(data: string, interestingProps: { string }?): { [string]: { { from: number, to: number } } }
+local function parseProperties(
+	data: string,
+	interestingProps: { string }?
+): { [string]: { { from: number, to: number } } }
 	local props = {}
 
 	for rawLine in data:gmatch("[^\n]+") do

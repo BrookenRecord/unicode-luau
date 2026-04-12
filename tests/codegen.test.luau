@@ -2,7 +2,7 @@ local fs = require("@std/fs")
 local test = require("@std/test")
 
 local base64 = require("@src/base64")
-local tableUtils = require("@src/table-utils")
+local core = require("@src/core")
 
 local parseProperties = require("../.lute/lib/parse-properties").parseProperties
 local parseTests = require("../.lute/lib/parse-tests").parseTestData
@@ -47,13 +47,13 @@ test.suite("CodegenPipeline", function(suite)
 		addRanges("LF", 3)
 		addRanges("CR", 4)
 
-		local packed = tableUtils.packRanges(ranges)
-		assert.eq(tableUtils.lookupCategory(packed, string.byte("A")), 1)
-		assert.eq(tableUtils.lookupCategory(packed, string.byte("0")), 2)
-		assert.eq(tableUtils.lookupCategory(packed, 0x0A), 3)
-		assert.eq(tableUtils.lookupCategory(packed, 0x0D), 4)
+		local packed = core.packRanges(ranges)
+		assert.eq(core.lookupCategory(packed, string.byte("A")), 1)
+		assert.eq(core.lookupCategory(packed, string.byte("0")), 2)
+		assert.eq(core.lookupCategory(packed, 0x0A), 3)
+		assert.eq(core.lookupCategory(packed, 0x0D), 4)
 
-		local ascii = tableUtils.buildAsciiTable(packed)
+		local ascii = core.buildAsciiTable(packed)
 		assert.eq(buffer.readu8(ascii, string.byte("A")), 1)
 	end)
 
@@ -67,10 +67,10 @@ test.suite("CodegenPipeline", function(suite)
 	end)
 
 	suite:case("emitModuleFormat", function(assert)
-		local packed = tableUtils.packRanges({
+		local packed = core.packRanges({
 			{ from = 0x41, to = 0x5A, category = 1 },
 		})
-		local ascii = tableUtils.buildAsciiTable(packed)
+		local ascii = core.buildAsciiTable(packed)
 		local content = emitModule.renderDataModule({
 			categories = { "Any", "ALetter" },
 			rangeBuffer = packed,

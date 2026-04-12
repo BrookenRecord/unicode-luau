@@ -1,7 +1,7 @@
 -- Run with: lute run fetch-data
 
-local net = require("@std/net")
 local fs = require("@std/fs")
+local net = require("@std/net")
 local path = require("@std/path")
 
 local config = require("./lib/config")
