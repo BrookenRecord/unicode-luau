@@ -11,6 +11,7 @@ local alphabeticData = require("./generated/alphabetic-data")
 local graphemeData = require("./generated/grapheme-data")
 local incbData = require("./generated/incb-data")
 local numericData = require("./generated/numeric-data")
+local sentenceData = require("./generated/sentence-data")
 local wordData = require("./generated/word-data")
 
 local BYTES_PER_RANGE = 8
@@ -27,6 +28,9 @@ local INCB_LINKER = incbData.categories.Linker
 
 local WORD_ASCII = wordData.asciiData
 local WORD_RANGES = wordData.rangeData
+
+local SENTENCE_ASCII = sentenceData.asciiData
+local SENTENCE_RANGES = sentenceData.rangeData
 
 local ALPHABETIC_ASCII = alphabeticData.asciiData
 local ALPHABETIC_RANGES = alphabeticData.rangeData
@@ -160,6 +164,11 @@ local function lookupWordCategory(codepoint: number): number
 	return lookupCategoryWithAscii(WORD_ASCII, WORD_RANGES, codepoint)
 end
 
+--- Looks up the sentence break category for a codepoint.
+local function lookupSentenceCategory(codepoint: number): number
+	return lookupCategoryWithAscii(SENTENCE_ASCII, SENTENCE_RANGES, codepoint)
+end
+
 --- Returns true if the codepoint is Alphabetic (per DerivedCoreProperties).
 local function isAlphabetic(codepoint: number): boolean
 	return lookupCategoryWithAscii(ALPHABETIC_ASCII, ALPHABETIC_RANGES, codepoint) == ALPHABETIC_CATEGORY
@@ -201,6 +210,7 @@ return {
 	lookupCategory = lookupCategory,
 	lookupCategoryWithAscii = lookupCategoryWithAscii,
 	lookupGraphemeCategory = lookupGraphemeCategory,
+	lookupSentenceCategory = lookupSentenceCategory,
 	lookupWordCategory = lookupWordCategory,
 	isAlphanumeric = isAlphanumeric,
 	packRanges = packRanges,

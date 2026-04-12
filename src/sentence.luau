@@ -1,0 +1,311 @@
+--!native
+--!optimize 2
+
+local core = require("./core")
+local sentenceData = require("./generated/sentence-data")
+
+local categories = sentenceData.categories
+
+local SC_ATERM = categories.ATerm
+local SC_CR = categories.CR
+local SC_CLOSE = categories.Close
+local SC_EXTEND = categories.Extend
+local SC_FORMAT = categories.Format
+local SC_LF = categories.LF
+local SC_LOWER = categories.Lower
+local SC_NUMERIC = categories.Numeric
+local SC_OLETTER = categories.OLetter
+local SC_SCONTINUE = categories.SContinue
+local SC_STERM = categories.STerm
+local SC_SEP = categories.Sep
+local SC_SP = categories.Sp
+local SC_UPPER = categories.Upper
+
+local STATE_SOT = 0
+local STATE_EOT = 1
+local STATE_OTHER = 2
+local STATE_CR = 3
+local STATE_LF = 4
+local STATE_SEP = 5
+local STATE_ATERM = 6
+local STATE_UPPERLOWER = 7
+local STATE_CLOSEPLUS = 8
+local STATE_SPPLUS = 9
+local STATE_STERM = 10
+
+type State = { number }
+
+local function nextByteIndex(input: string, index: number): number
+	local nextIndex = utf8.offset(input, 2, index)
+	if nextIndex == nil then
+		return #input + 1
+	end
+	return nextIndex
+end
+
+local function stateNext(state: State, category: number): State
+	if state[4] == STATE_CLOSEPLUS and category == SC_CLOSE then
+		return state
+	end
+
+	if state[4] == STATE_SPPLUS and category == SC_SP then
+		return state
+	end
+
+	local nextPart = STATE_OTHER
+	if category == SC_CR then
+		nextPart = STATE_CR
+	elseif category == SC_LF then
+		nextPart = STATE_LF
+	elseif category == SC_SEP then
+		nextPart = STATE_SEP
+	elseif category == SC_ATERM then
+		nextPart = STATE_ATERM
+	elseif category == SC_UPPER or category == SC_LOWER then
+		nextPart = STATE_UPPERLOWER
+	elseif category == SC_CLOSE then
+		nextPart = STATE_CLOSEPLUS
+	elseif category == SC_SP then
+		nextPart = STATE_SPPLUS
+	elseif category == SC_STERM then
+		nextPart = STATE_STERM
+	end
+
+	return {
+		state[2],
+		state[3],
+		state[4],
+		nextPart,
+	}
+end
+
+local function stateEnd(state: State): State
+	return { state[2], state[3], state[4], STATE_EOT }
+end
+
+local function stateMatch1(state: State, part: number): boolean
+	return state[4] == part
+end
+
+local function stateMatch2(state: State, part1: number, part2: number): boolean
+	return state[3] == part1 and state[4] == part2
+end
+
+local function matchSB8(state: State, ahead: string): boolean
+	local index = state[4] == STATE_SPPLUS and 3 or 4
+	if state[index] == STATE_CLOSEPLUS then
+		index -= 1
+	end
+
+	if state[index] ~= STATE_ATERM then
+		return false
+	end
+
+	for _, codepoint in utf8.codes(ahead) do
+		local nextCat = core.lookupSentenceCategory(codepoint)
+		if nextCat == SC_LOWER then
+			return true
+		end
+
+		if
+			nextCat == SC_OLETTER
+			or nextCat == SC_UPPER
+			or nextCat == SC_SEP
+			or nextCat == SC_CR
+			or nextCat == SC_LF
+			or nextCat == SC_STERM
+			or nextCat == SC_ATERM
+		then
+			return false
+		end
+	end
+
+	return false
+end
+
+local function matchSB8a(state: State): boolean
+	local index = state[4] == STATE_SPPLUS and 3 or 4
+	if state[index] == STATE_CLOSEPLUS then
+		index -= 1
+	end
+
+	return state[index] == STATE_STERM or state[index] == STATE_ATERM
+end
+
+local function matchSB9(state: State): boolean
+	local index = state[4] == STATE_CLOSEPLUS and 3 or 4
+	return state[index] == STATE_STERM or state[index] == STATE_ATERM
+end
+
+local function matchSB11(state: State): boolean
+	local index: number
+	if state[4] == STATE_SEP or state[4] == STATE_CR or state[4] == STATE_LF then
+		index = 3
+	else
+		index = 4
+	end
+
+	if state[index] == STATE_SPPLUS then
+		index -= 1
+	end
+
+	if state[index] == STATE_CLOSEPLUS then
+		index -= 1
+	end
+
+	return state[index] == STATE_STERM or state[index] == STATE_ATERM
+end
+
+--- Segments text into sentence boundary segments with byte offsets.
+local function segment(input: string): { { segment: string, index: number } }
+	if input == "" then
+		return {}
+	end
+
+	local breaks = {}
+	local state: State = { STATE_SOT, STATE_SOT, STATE_SOT, STATE_SOT }
+	local lastByte = 1
+
+	for byteIndex, codepoint in utf8.codes(input) do
+		local positionBefore = byteIndex
+		local stateBefore = state
+		local category = core.lookupSentenceCategory(codepoint)
+
+		state = stateNext(state, category)
+
+		local boundary = false
+		local revertState = false
+
+		repeat
+			if stateMatch1(stateBefore, STATE_SOT) then
+				boundary = true
+				break
+			end
+
+			-- SB3: CR × LF
+			if category == SC_LF and stateMatch1(stateBefore, STATE_CR) then
+				break
+			end
+
+			-- SB4: Break after separators.
+			if
+				stateMatch1(stateBefore, STATE_SEP)
+				or stateMatch1(stateBefore, STATE_CR)
+				or stateMatch1(stateBefore, STATE_LF)
+			then
+				boundary = true
+				break
+			end
+
+			-- SB5: Ignore Extend/Format.
+			if category == SC_EXTEND or category == SC_FORMAT then
+				revertState = true
+				break
+			end
+
+			-- SB6: ATerm × Numeric.
+			if category == SC_NUMERIC and stateMatch1(stateBefore, STATE_ATERM) then
+				break
+			end
+
+			-- SB7: (Upper|Lower) ATerm × Upper.
+			if category == SC_UPPER and stateMatch2(stateBefore, STATE_UPPERLOWER, STATE_ATERM) then
+				break
+			end
+
+			-- SB8: ATerm Close* Sp* × Lower with lookahead.
+			if matchSB8(stateBefore, string.sub(input, positionBefore)) then
+				break
+			end
+
+			-- SB8a: SATerm Close* Sp* × (SContinue | SATerm).
+			if
+				(category == SC_SCONTINUE or category == SC_STERM or category == SC_ATERM)
+				and matchSB8a(stateBefore)
+			then
+				break
+			end
+
+			-- SB9: SATerm Close* × (Close | Sp | Sep | CR | LF).
+			if
+				(
+					category == SC_CLOSE
+					or category == SC_SP
+					or category == SC_SEP
+					or category == SC_CR
+					or category == SC_LF
+				) and matchSB9(stateBefore)
+			then
+				break
+			end
+
+			-- SB10: SATerm Close* Sp* × (Sp | Sep | CR | LF).
+			if
+				(category == SC_SP or category == SC_SEP or category == SC_CR or category == SC_LF)
+				and matchSB8a(stateBefore)
+			then
+				break
+			end
+
+			-- SB11: SATerm Close* Sp* Sep? ÷
+			if matchSB11(stateBefore) then
+				boundary = true
+			end
+		until true
+
+		if revertState then
+			state = stateBefore
+		end
+
+		if boundary then
+			table.insert(breaks, positionBefore)
+		end
+
+		lastByte = nextByteIndex(input, byteIndex)
+	end
+
+	if not stateMatch1(state, STATE_SOT) and not stateMatch1(state, STATE_EOT) then
+		state = stateEnd(state)
+		table.insert(breaks, lastByte)
+	end
+
+	if #breaks < 2 then
+		return {}
+	end
+
+	local segments = table.create(#breaks - 1)
+	for index = 1, #breaks - 1 do
+		local startIndex = breaks[index]
+		local endIndex = breaks[index + 1] - 1
+		segments[index] = {
+			segment = string.sub(input, startIndex, endIndex),
+			index = startIndex,
+		}
+	end
+
+	return segments
+end
+
+--- Splits text into sentence boundary strings.
+local function split(input: string): { string }
+	local segments = segment(input)
+	local output = table.create(#segments)
+
+	for index, entry in segments do
+		output[index] = entry.segment
+	end
+
+	return output
+end
+
+--- Counts the number of sentence boundary segments.
+local function count(input: string): number
+	local segments = segment(input)
+	return #segments
+end
+
+return {
+	sentenceSegments = segment,
+	splitSentences = split,
+	countSentences = count,
+}

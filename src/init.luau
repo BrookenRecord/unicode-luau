@@ -1,6 +1,8 @@
 local core = require("@self/core")
 local grapheme = require("@self/grapheme")
 local graphemeData = require("@self/generated/grapheme-data")
+local sentence = require("@self/sentence")
+local sentenceData = require("@self/generated/sentence-data")
 local word = require("@self/word")
 local wordData = require("@self/generated/word-data")
 
@@ -60,5 +62,27 @@ function segmenter.wordCategory(codepoint: number): number
 end
 
 segmenter.WordCategory = wordData.categories
+
+--- Segments text into sentence boundary segments.
+function segmenter.sentences(input: string): { Segment }
+	return sentence.sentenceSegments(input)
+end
+
+--- Splits text into sentence boundary strings.
+function segmenter.splitSentences(input: string): { string }
+	return sentence.splitSentences(input)
+end
+
+--- Counts sentence boundary segments in the given text.
+function segmenter.countSentences(input: string): number
+	return sentence.countSentences(input)
+end
+
+--- Looks up the Sentence_Break category for a codepoint.
+function segmenter.sentenceCategory(codepoint: number): number
+	return core.lookupSentenceCategory(codepoint)
+end
+
+segmenter.SentenceCategory = sentenceData.categories
 
 return table.freeze(segmenter)

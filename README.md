@@ -2,7 +2,7 @@
 
 # `✂️ Unicode Segmentation`
 
-**Iterators which split strings on Grapheme Cluster, Word, or Sentence boundaries, according to the [Unicode Standard Annex #29](https://www.unicode.org/reports/tr29/) rules.**
+**Split strings on Grapheme Cluster, Word, or Sentence boundaries, according to the [Unicode Standard Annex #29](https://www.unicode.org/reports/tr29/) rules.**
 
 </div>
 
