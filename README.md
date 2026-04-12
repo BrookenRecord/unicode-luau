@@ -4,6 +4,8 @@
 
 **A lightweight implementation of the [Unicode Text Segmentation (UAX #29)](https://www.unicode.org/reports/tr29/)**
 
+[![Static Code Analysis](https://github.com/grilme99/unicode-segmentation/actions/workflows/ci.yml/badge.svg)](https://github.com/grilme99/unicode-segmentation/actions/workflows/ci.yml) [![Tests](https://github.com/grilme99/unicode-segmentation/actions/workflows/tests.yml/badge.svg)](https://github.com/grilme99/unicode-segmentation/actions/workflows/tests.yml)
+
 </div>
 
 - **Spec compliant**: Up-to-date Unicode data, verified by the official Unicode test suites, fuzzed against Rust's own unicode segmentation, and maintains 100% test coverage.
