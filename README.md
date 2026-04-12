@@ -101,14 +101,6 @@ Unicode® 17.0.0
 
 Unicode® Standard Annex \#29 - [Revision 47](https://www.unicode.org/reports/tr29/tr29-47.html) (2025-08-17)
 
-## Regenerating Unicode Data
-
-```shell
-lute run fetch-data
-lute run generate
-stylua .
-```
-
 ## Runtime Compatibility
 
 This library runs in any Luau runtime that supports `buffer`, `utf8`, `bit32`,
