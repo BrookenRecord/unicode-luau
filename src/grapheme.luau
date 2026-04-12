@@ -29,7 +29,8 @@ local function segment(input: string): { { segment: string, index: number } }
 	local segmentStart: number? = nil
 	local catBefore = GC_ANY
 	local risCount = 0
-	local emoji = false
+	local emojiBase = false
+	local emojiZwj = false
 	local consonant = false
 	local linker = false
 	local headCodepoint = 0
@@ -39,6 +40,8 @@ local function segment(input: string): { { segment: string, index: number } }
 			segmentStart = index
 			catBefore = core.lookupGraphemeCategory(codepoint)
 			headCodepoint = codepoint
+			emojiBase = catBefore == GC_EXTENDED_PICTOGRAPHIC
+			emojiZwj = false
 			continue
 		end
 
@@ -65,7 +68,7 @@ local function segment(input: string): { { segment: string, index: number } }
 				noBreak = true
 			-- GB11: ExtPic Extend* ZWJ × ExtPic
 			elseif catBefore == GC_ZWJ and catAfter == GC_EXTENDED_PICTOGRAPHIC then
-				boundary = not emoji
+				boundary = not emojiZwj
 			-- GB12, GB13: RI × RI
 			elseif catBefore == GC_REGIONAL_INDICATOR and catAfter == GC_REGIONAL_INDICATOR then
 				boundary = risCount % 2 == 1
@@ -91,27 +94,41 @@ local function segment(input: string): { { segment: string, index: number } }
 				index = segmentStart,
 			})
 
-			emoji = false
+			emojiBase = catAfter == GC_EXTENDED_PICTOGRAPHIC
+			emojiZwj = false
 			risCount = 0
 			consonant = false
 			linker = false
 			segmentStart = index
 			headCodepoint = codepoint
 		else
-			if catAfter == GC_ZWJ and (catBefore == GC_EXTEND or catBefore == GC_EXTENDED_PICTOGRAPHIC) then
-				emoji = true
-			elseif codepoint >= INDIC_START then
+			if codepoint >= INDIC_START then
 				if not consonant and catBefore == GC_ANY then
 					consonant = core.isIndicConsonant(headCodepoint)
 				end
 
-				if consonant and catAfter == GC_EXTEND then
-					if core.isIndicLinker(codepoint) then
-						linker = true
+				if consonant then
+					if catAfter == GC_EXTEND then
+						linker = linker or core.isIndicLinker(codepoint)
+					elseif catAfter ~= GC_ZWJ then
+						linker = false
 					end
 				else
 					linker = false
 				end
+			end
+
+			if catAfter == GC_ZWJ then
+				emojiZwj = emojiBase
+				emojiBase = false
+			elseif catAfter == GC_EXTENDED_PICTOGRAPHIC then
+				emojiBase = true
+				emojiZwj = false
+			elseif catAfter == GC_EXTEND then
+				emojiZwj = false
+			else
+				emojiBase = false
+				emojiZwj = false
 			end
 		end
 

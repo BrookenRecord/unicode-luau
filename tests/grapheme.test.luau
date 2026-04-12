@@ -30,6 +30,15 @@ test.suite("GraphemeEdgeCases", function(suite)
 		assert.eq(input, parts[1])
 	end)
 
+	suite:case("zwjWithoutEmojiBase", function(assert)
+		local input = utf8.char(0x61, 0x0301, 0x200D, 0x1F469)
+		local parts = segmenter.splitGraphemes(input)
+
+		assert.eq(2, #parts)
+		assert.eq(utf8.char(0x61, 0x0301, 0x200D), parts[1])
+		assert.eq(utf8.char(0x1F469), parts[2])
+	end)
+
 	suite:case("regionalIndicatorPairs", function(assert)
 		local input = utf8.char(0x1F1FA, 0x1F1F8, 0x1F1E8, 0x1F1E6)
 		local parts = segmenter.splitGraphemes(input)

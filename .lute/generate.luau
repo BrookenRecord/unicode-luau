@@ -89,6 +89,12 @@ local NUMERIC_CATEGORIES = {
 	"Numeric",
 }
 
+local INCB_CATEGORIES = {
+	"Any",
+	"Consonant",
+	"Linker",
+}
+
 local function ensureDirectory(directory: string)
 	if not fs.exists(directory) then
 		fs.createDirectory(directory, { makeParents = true })
@@ -351,7 +357,7 @@ local function main()
 	local emojiProps = parseProperties(emojiData, { "Extended_Pictographic" })
 	local wordProps = parseProperties(wordData)
 	local sentenceProps = parseProperties(sentenceData)
-	local derivedCoreProps = parseProperties(derivedCoreData, { "InCB=Consonant", "Alphabetic" })
+	local derivedCoreProps = parseProperties(derivedCoreData, { "InCB=Consonant", "InCB=Linker", "Alphabetic" })
 	local derivedGeneralProps = parseProperties(derivedGeneralData, { "Nd", "Nl", "No" })
 
 	if graphemeProps.Control then
@@ -377,8 +383,11 @@ local function main()
 	local emojiRanges = buildRanges({ Extended_Pictographic = extendedRanges }, { "Any", "Extended_Pictographic" })
 	emitBreakModule(path.join("src", "generated", "emoji-data.luau"), { "Any", "Extended_Pictographic" }, emojiRanges)
 
-	local incbRanges = buildRanges({ Consonant = derivedCoreProps.Consonant or {} }, { "Any", "Consonant" })
-	emitBreakModule(path.join("src", "generated", "incb-data.luau"), { "Any", "Consonant" }, incbRanges)
+	local incbRanges = buildRanges({
+		Consonant = derivedCoreProps.Consonant or {},
+		Linker = derivedCoreProps.Linker or {},
+	}, INCB_CATEGORIES)
+	emitBreakModule(path.join("src", "generated", "incb-data.luau"), INCB_CATEGORIES, incbRanges)
 
 	local alphabeticRanges = buildRanges({ Alphabetic = derivedCoreProps.Alphabetic or {} }, ALPHABETIC_CATEGORIES)
 	emitBreakModule(path.join("src", "generated", "alphabetic-data.luau"), ALPHABETIC_CATEGORIES, alphabeticRanges)

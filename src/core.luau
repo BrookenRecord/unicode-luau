@@ -23,6 +23,7 @@ local GRAPHEME_RANGES = graphemeData.rangeData
 local INCB_ASCII = incbData.asciiData
 local INCB_RANGES = incbData.rangeData
 local INCB_CONSONANT = incbData.categories.Consonant
+local INCB_LINKER = incbData.categories.Linker
 
 local WORD_ASCII = wordData.asciiData
 local WORD_RANGES = wordData.rangeData
@@ -34,30 +35,6 @@ local ALPHABETIC_CATEGORY = alphabeticData.categories.Alphabetic
 local NUMERIC_ASCII = numericData.asciiData
 local NUMERIC_RANGES = numericData.rangeData
 local NUMERIC_CATEGORY = numericData.categories.Numeric
-
-local INDIC_LINKERS = table.freeze({
-	[0x094D] = true, -- Devanagari Sign Virama
-	[0x09CD] = true, -- Bengali Sign Virama
-	[0x0A4D] = true, -- Gurmukhi Sign Virama
-	[0x0ACD] = true, -- Gujarati Sign Virama
-	[0x0B4D] = true, -- Oriya Sign Virama
-	[0x0C4D] = true, -- Telugu Sign Virama
-	[0x0D4D] = true, -- Malayalam Sign Virama
-	[0x1039] = true, -- Myanmar Sign Virama
-	[0x17D2] = true, -- Khmer Sign Coeng
-	[0x1A60] = true, -- Tai Tham Sign Sakot
-	[0x1B44] = true, -- Balinese Adeg Adeg
-	[0x1BAB] = true, -- Sundanese Sign Virama
-	[0xA9C0] = true, -- Javanese Pangkon
-	[0xAAF6] = true, -- Meetei Mayek Virama
-	[0x10A3F] = true, -- Kharoshthi Virama
-	[0x11133] = true, -- Chakma Virama
-	[0x113D0] = true, -- Tulu-Tigalari Conjoiner
-	[0x1193E] = true, -- Dives Akuru Virama
-	[0x11A47] = true, -- Zanabazar Square Subjoiner
-	[0x11A99] = true, -- Soyombo Subjoiner
-	[0x11F42] = true, -- Kawi Conjoiner
-})
 
 --- Sorts ranges in ascending order for deterministic packing.
 local function sortRanges(ranges: { Range })
@@ -210,7 +187,7 @@ end
 
 --- Checks if a codepoint is an Indic linker/virama used in GB9c.
 local function isIndicLinker(codepoint: number): boolean
-	return INDIC_LINKERS[codepoint] == true
+	return lookupCategoryWithAscii(INCB_ASCII, INCB_RANGES, codepoint) == INCB_LINKER
 end
 
 return {
