@@ -1,0 +1,66 @@
+{
+	"languages": {
+		"Luau": {
+			"hard_tabs": true,
+			"tab_size": 4,
+			"formatter": {
+				"external": {
+					"command": "stylua",
+					"arguments": [
+						"-"
+					]
+				}
+			}
+		},
+		"JSON": {
+			"hard_tabs": true,
+			"tab_size": 4,
+		},
+		"JSONC": {
+			"hard_tabs": true,
+			"tab_size": 4,
+		}
+	},
+	"file_types": {
+		"Luau": [
+			"*.lua"
+		],
+		"JSONC": [
+			".luaurc"
+		],
+		"TOML": [
+			"wally.lock"
+		]
+	},
+	"lsp": {
+		"luau-lsp": {
+			"settings": {
+				"luau-lsp": {
+					"completion": {
+						"enabled": true,
+						"imports": {
+							"enabled": true,
+							"separateGroupsWithLine": true,
+							"suggestRequires": true,
+							"suggestServices": false,
+							"requireStyle": "AlwaysAbsolute",
+							"ignoreGlobs": []
+						}
+					},
+					"diagnostics": {
+						"includeDependents": true,
+						"workspace": false,
+						"strictDatamodelTypes": true
+					}
+				},
+				"roblox": {
+					"enabled": false
+				},
+				"fflags": {
+					"enable_new_solver": true,
+					"sync": true
+				}
+			}
+		}
+	}
+}
