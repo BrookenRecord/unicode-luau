@@ -144,8 +144,7 @@ local function runCase(label: string, options: { mode: "exhaustive" | "sweep", m
 	end)
 	log(`[fuzz] {label} cases: {casesPath}`)
 
-	local rustCmd =
-		`cargo run --manifest-path {quote(manifestPath)} < {quote(casesPath)} > {quote(rustPath)}`
+	local rustCmd = `cargo run --manifest-path {quote(manifestPath)} < {quote(casesPath)} > {quote(rustPath)}`
 	runCommand(`rust-{label}`, rustCmd, root)
 	log(`[fuzz] {label} rust output: {rustPath}`)
 

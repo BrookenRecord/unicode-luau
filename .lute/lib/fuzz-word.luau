@@ -1,7 +1,7 @@
-local fs = require("@std/fs")
 local base64 = require("@src/base64")
-local wordData = require("@src/generated/word-data")
+local fs = require("@std/fs")
 local segmenter = require("@src")
+local wordData = require("@src/generated/word-data")
 
 local BYTES_PER_RANGE = 8
 local CODEPOINT_MASK = 0x1FFFFF
@@ -177,7 +177,12 @@ local function buildRepresentatives(categoryIds: { number }): ({ [number]: { num
 	return representatives, primary
 end
 
-local function emitCategorySequences(categoryIds: { number }, primary: { [number]: number }, maxLen: number, writeLine: (string) -> ())
+local function emitCategorySequences(
+	categoryIds: { number },
+	primary: { [number]: number },
+	maxLen: number,
+	writeLine: (string) -> ()
+)
 	local sequence = table.create(maxLen) :: { number }
 
 	local function walk(depth: number, targetLen: number)
