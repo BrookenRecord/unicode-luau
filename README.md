@@ -8,7 +8,7 @@
 
 </div>
 
-- **Spec compliant**: Up-to-date Unicode data, verified by the official Unicode test suites, fuzzed against Rust's own unicode segmentation, and maintains 100% test coverage.
+- **Spec compliant**: Up-to-date Unicode data, verified by the official Unicode test suites and fuzzed against Rust's own unicode segmentation.
 
 - **Excellent compatibility**: It works well in all Luau environments, on or off Roblox.
 
@@ -114,31 +114,6 @@ stylua .
 This library runs in any Luau runtime that supports `buffer`, `utf8`, `bit32`,
 and the standard `string`/`table` APIs. It is designed to run both in Lute and
 on Roblox.
-
-## Optional Exhaustive Word Fuzzing
-
-The exhaustive word fuzz harness compares this implementation against Rust's
-`unicode-segmentation` output. It is opt-in and does not run as part of
-`lute test`.
-
-Prerequisites:
-
-- Rust toolchain with `cargo` available.
-
-Run the full comparison (category sequences + single-codepoint sweep):
-
-```shell
-lute run fuzz exhaustive 5
-```
-
-To run only the sweep:
-
-```shell
-lute run fuzz sweep
-```
-
-The runner logs each step and stores intermediate files (cases, Rust output,
-Luau output, and diff) in a temporary directory.
 
 ## Acknowledgments
 

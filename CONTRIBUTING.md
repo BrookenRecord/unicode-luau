@@ -44,9 +44,24 @@ stylua --check .
 
 ### Optional fuzzing
 
+The fuzz harness compares the Luau word segmenter against Rust's
+`unicode-segmentation` implementation. It is opt-in and requires a Rust
+toolchain with `cargo` available.
+
+Run the full comparison (category sequences + single-codepoint sweep):
+
 ```shell
 lute run fuzz exhaustive 5
 ```
+
+To run only the sweep:
+
+```shell
+lute run fuzz sweep
+```
+
+The runner logs each step and stores intermediate files (cases, Rust output,
+Luau output, and diff) in a temporary directory.
 
 ## Code Style
 
