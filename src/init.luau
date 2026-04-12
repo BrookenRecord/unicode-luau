@@ -3,19 +3,13 @@ local grapheme = require("@self/grapheme")
 local graphemeData = require("@self/generated/grapheme-data")
 local sentence = require("@self/sentence")
 local sentenceData = require("@self/generated/sentence-data")
+local types = require("@self/types")
 local word = require("@self/word")
 local wordData = require("@self/generated/word-data")
 
-export type Segment = {
-	segment: string,
-	index: number,
-}
-
-export type WordSegment = {
-	segment: string,
-	index: number,
-	isWordLike: boolean,
-}
+export type Segment = types.Segment
+export type WordSegment = types.WordSegment
+export type SentenceSegment = types.SentenceSegment
 
 local segmenter = {}
 

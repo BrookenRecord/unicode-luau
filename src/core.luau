@@ -1,18 +1,15 @@
 --!native
 --!optimize 2
 
-export type Range = {
-	from: number,
-	to: number,
-	category: number,
-}
-
 local alphabeticData = require("./generated/alphabetic-data")
 local graphemeData = require("./generated/grapheme-data")
 local incbData = require("./generated/incb-data")
 local numericData = require("./generated/numeric-data")
 local sentenceData = require("./generated/sentence-data")
+local types = require("./types")
 local wordData = require("./generated/word-data")
+
+export type Range = types.Range
 
 local BYTES_PER_RANGE = 8
 local CODEPOINT_MASK = 0x1FFFFF

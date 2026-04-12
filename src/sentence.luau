@@ -3,6 +3,9 @@
 
 local core = require("./core")
 local sentenceData = require("./generated/sentence-data")
+local types = require("./types")
+
+type Segment = types.SentenceSegment
 
 local categories = sentenceData.categories
 
@@ -157,7 +160,7 @@ local function matchSB11(state: State): boolean
 end
 
 --- Segments text into sentence boundary segments with byte offsets.
-local function segment(input: string): { { segment: string, index: number } }
+local function segment(input: string): { Segment }
 	if input == "" then
 		return {}
 	end

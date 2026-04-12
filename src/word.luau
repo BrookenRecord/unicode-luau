@@ -3,7 +3,10 @@
 
 local core = require("./core")
 local emojiData = require("./generated/emoji-data")
+local types = require("./types")
 local wordData = require("./generated/word-data")
+
+type WordSegment = types.WordSegment
 
 local categories = wordData.categories
 local WC_ANY = categories.Any
@@ -99,7 +102,7 @@ local function isExtendedPictographic(codepoint: number): boolean
 	return core.lookupCategoryWithAscii(EMOJI_ASCII, EMOJI_RANGES, codepoint) == EMOJI_EXTENDED
 end
 
-local function segmentAscii(input: string): { { segment: string, index: number, isWordLike: boolean } }
+local function segmentAscii(input: string): { WordSegment }
 	local segments = {}
 	local length = #input
 	local index = 1
@@ -164,13 +167,10 @@ local function segmentAscii(input: string): { { segment: string, index: number, 
 	return segments
 end
 
---- Segments text into word boundaries with word-like metadata.
-local function segment(input: string): { { segment: string, index: number, isWordLike: boolean } }
+--- Segments text into word boundaries using the Unicode path (test-only).
+local function segmentUnicode(input: string): { WordSegment }
 	if input == "" then
 		return {}
-	end
-	if isAscii(input) then
-		return segmentAscii(input)
 	end
 
 	local segments = {}
@@ -421,6 +421,17 @@ local function segment(input: string): { { segment: string, index: number, isWor
 	return segments
 end
 
+--- Segments text into word boundaries with word-like metadata.
+local function segment(input: string): { WordSegment }
+	if input == "" then
+		return {}
+	end
+	if isAscii(input) then
+		return segmentAscii(input)
+	end
+	return segmentUnicode(input)
+end
+
 --- Splits text into word boundary segments.
 local function split(input: string): { string }
 	local segments = segment(input)
@@ -440,6 +451,7 @@ end
 
 return {
 	wordSegments = segment,
+	wordSegmentsUnicode = segmentUnicode,
 	splitWords = split,
 	countWords = count,
 }

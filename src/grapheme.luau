@@ -3,6 +3,9 @@
 
 local core = require("./core")
 local graphemeData = require("./generated/grapheme-data")
+local types = require("./types")
+
+type Segment = types.GraphemeSegment
 
 local categories = graphemeData.categories
 local GC_ANY = categories.Any
@@ -24,7 +27,7 @@ local GC_ZWJ = categories.ZWJ
 local INDIC_START = 0x0915
 
 --- Segments text into extended grapheme clusters with byte offsets.
-local function segment(input: string): { { segment: string, index: number } }
+local function segment(input: string): { Segment }
 	local segments = {}
 	local segmentStart: number? = nil
 	local catBefore = GC_ANY
