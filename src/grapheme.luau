@@ -1,8 +1,8 @@
 --!native
 --!optimize 2
 
-local core = require("@src/core")
-local graphemeData = require("@src/generated/grapheme-data")
+local core = require("./core")
+local graphemeData = require("./generated/grapheme-data")
 
 local categories = graphemeData.categories
 local GC_ANY = categories.Any

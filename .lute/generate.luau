@@ -8,10 +8,18 @@ local config = require("./lib/config")
 local emitModule = require("./lib/emit-module")
 local parseProperties = require("./lib/parse-properties").parseProperties
 local parseTests = require("./lib/parse-tests").parseTestData
-local core = require("@src/core")
+
+export type Range = {
+	from: number,
+	to: number,
+	category: number,
+}
 
 local SURROGATE_START = 0xD800
 local SURROGATE_END = 0xDFFF
+local BYTES_PER_RANGE = 8
+local CODEPOINT_MASK = 0x1FFFFF
+local CATEGORY_SHIFT = 21
 
 local GRAPHEME_CATEGORIES = {
 	"Any",
@@ -71,6 +79,16 @@ local SENTENCE_CATEGORIES = {
 	"Upper",
 }
 
+local ALPHABETIC_CATEGORIES = {
+	"Any",
+	"Alphabetic",
+}
+
+local NUMERIC_CATEGORIES = {
+	"Any",
+	"Numeric",
+}
+
 local function ensureDirectory(directory: string)
 	if not fs.exists(directory) then
 		fs.createDirectory(directory, { makeParents = true })
@@ -102,6 +120,30 @@ local function filterSurrogates(ranges: { { from: number, to: number } }): { { f
 	end
 
 	return filtered
+end
+
+local function mergeRanges(ranges: { { from: number, to: number } }): { { from: number, to: number } }
+	table.sort(ranges, function(a, b)
+		if a.from == b.from then
+			return a.to < b.to
+		end
+
+		return a.from < b.from
+	end)
+
+	local merged = {}
+	for _, range in ranges do
+		local last = merged[#merged]
+		if last and range.from <= (last.to + 1) then
+			if range.to > last.to then
+				last.to = range.to
+			end
+		else
+			table.insert(merged, { from = range.from, to = range.to })
+		end
+	end
+
+	return merged
 end
 
 local function subtractRanges(
@@ -150,7 +192,7 @@ local function buildRanges(
 	props: { [string]: { { from: number, to: number } } },
 	categories: { string },
 	overrides: { name: string, ranges: { { from: number, to: number } } }?
-): { core.Range }
+): { Range }
 	local output = {}
 
 	for index, category in categories do
@@ -180,9 +222,70 @@ local function buildRanges(
 	return output
 end
 
-local function emitBreakModule(outputPath: string, categories: { string }, ranges: { core.Range })
-	local rangeBuffer = core.packRanges(ranges)
-	local asciiBuffer = core.buildAsciiTable(rangeBuffer)
+local function packRanges(ranges: { Range }): buffer
+	table.sort(ranges, function(a, b)
+		if a.from == b.from then
+			return a.to < b.to
+		end
+
+		return a.from < b.from
+	end)
+
+	local out = buffer.create(#ranges * BYTES_PER_RANGE)
+	for index, range in ranges do
+		local offset = (index - 1) * BYTES_PER_RANGE
+		local to = bit32.band(range.to, CODEPOINT_MASK)
+		local toAndCategory = bit32.bor(to, bit32.lshift(range.category, CATEGORY_SHIFT))
+
+		buffer.writeu32(out, offset, range.from)
+		buffer.writeu32(out, offset + 4, toAndCategory)
+	end
+
+	return out
+end
+
+local function lookupCategory(bufferData: buffer, codepoint: number): number
+	local rangeCount = buffer.len(bufferData) // BYTES_PER_RANGE
+	local low = 0
+	local high = rangeCount - 1
+
+	while low <= high do
+		local mid = (low + high) // 2
+		local offset = mid * BYTES_PER_RANGE
+		local from = buffer.readu32(bufferData, offset)
+		local toAndCategory = buffer.readu32(bufferData, offset + 4)
+		local to = bit32.band(toAndCategory, CODEPOINT_MASK)
+
+		if codepoint < from then
+			high = mid - 1
+		elseif codepoint > to then
+			low = mid + 1
+		else
+			return bit32.rshift(toAndCategory, CATEGORY_SHIFT)
+		end
+	end
+
+	return 0
+end
+
+local function buildAsciiTable(bufferData: buffer, defaultCategory: number?): buffer
+	local ascii = buffer.create(128)
+	local fallback = defaultCategory or 0
+
+	for codepoint = 0, 127 do
+		local category = lookupCategory(bufferData, codepoint)
+		if category == 0 then
+			category = fallback
+		end
+		buffer.writeu8(ascii, codepoint, category)
+	end
+
+	return ascii
+end
+
+local function emitBreakModule(outputPath: string, categories: { string }, ranges: { Range })
+	local rangeBuffer = packRanges(ranges)
+	local asciiBuffer = buildAsciiTable(rangeBuffer)
 	emitModule.emitDataModule(outputPath, {
 		categories = categories,
 		rangeBuffer = rangeBuffer,
@@ -241,13 +344,15 @@ local function main()
 	local emojiData = readUnicodeFile("emoji/emoji-data.txt")
 	local wordData = readUnicodeFile("auxiliary/WordBreakProperty.txt")
 	local sentenceData = readUnicodeFile("auxiliary/SentenceBreakProperty.txt")
-	local incbData = readUnicodeFile("DerivedCoreProperties.txt")
+	local derivedCoreData = readUnicodeFile("DerivedCoreProperties.txt")
+	local derivedGeneralData = readUnicodeFile("extracted/DerivedGeneralCategory.txt")
 
 	local graphemeProps = parseProperties(graphemeData)
 	local emojiProps = parseProperties(emojiData, { "Extended_Pictographic" })
 	local wordProps = parseProperties(wordData)
 	local sentenceProps = parseProperties(sentenceData)
-	local incbProps = parseProperties(incbData, { "InCB=Consonant" })
+	local derivedCoreProps = parseProperties(derivedCoreData, { "InCB=Consonant", "Alphabetic" })
+	local derivedGeneralProps = parseProperties(derivedGeneralData, { "Nd", "Nl", "No" })
 
 	if graphemeProps.Control then
 		graphemeProps.Control = filterSurrogates(graphemeProps.Control)
@@ -272,8 +377,32 @@ local function main()
 	local emojiRanges = buildRanges({ Extended_Pictographic = extendedRanges }, { "Any", "Extended_Pictographic" })
 	emitBreakModule(path.join("src", "generated", "emoji-data.luau"), { "Any", "Extended_Pictographic" }, emojiRanges)
 
-	local incbRanges = buildRanges({ Consonant = incbProps.Consonant or {} }, { "Any", "Consonant" })
+	local incbRanges = buildRanges({ Consonant = derivedCoreProps.Consonant or {} }, { "Any", "Consonant" })
 	emitBreakModule(path.join("src", "generated", "incb-data.luau"), { "Any", "Consonant" }, incbRanges)
+
+	local alphabeticRanges = buildRanges({ Alphabetic = derivedCoreProps.Alphabetic or {} }, ALPHABETIC_CATEGORIES)
+	emitBreakModule(path.join("src", "generated", "alphabetic-data.luau"), ALPHABETIC_CATEGORIES, alphabeticRanges)
+
+	local numericSource = {}
+	for _, key in { "Nd", "Nl", "No" } do
+		local ranges = derivedGeneralProps[key]
+		if ranges then
+			for _, range in ranges do
+				table.insert(numericSource, range)
+			end
+		end
+	end
+
+	local numericRanges: { Range } = {}
+	for _, range in mergeRanges(numericSource) do
+		table.insert(numericRanges, {
+			from = range.from,
+			to = range.to,
+			category = 1,
+		})
+	end
+
+	emitBreakModule(path.join("src", "generated", "numeric-data.luau"), NUMERIC_CATEGORIES, numericRanges)
 
 	local wordRanges = buildRanges(wordProps, WORD_CATEGORIES)
 	emitBreakModule(path.join("src", "generated", "word-data.luau"), WORD_CATEGORIES, wordRanges)

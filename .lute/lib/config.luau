@@ -12,6 +12,7 @@ return {
 		"auxiliary/WordBreakTest.txt",
 		"auxiliary/SentenceBreakTest.txt",
 		"DerivedCoreProperties.txt",
+		"extracted/DerivedGeneralCategory.txt",
 		"emoji/emoji-data.txt",
 	},
 }
