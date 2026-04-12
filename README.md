@@ -23,9 +23,27 @@
 ```luau
 local segmenter = require("@pkg/segmenter")
 
-local graphemes = segmenter.splitGraphemes("a̐éö̲\r\n")
-local words = segmenter.words("Hello, world!")
-local sentences = segmenter.splitSentences("Hello!  Next")
+-- Grapheme clusters
+segmenter.splitGraphemes("a̐éö̲\r\n")
+-- { "a̐", "é", "ö̲", "\r\n" }
+
+-- Word segments (with isWordLike flag)
+segmenter.words("Hello, world!")
+-- {
+--   { segment = "Hello", index = 1, isWordLike = true },
+--   { segment = ",", index = 6, isWordLike = false },
+--   { segment = " ", index = 7, isWordLike = false },
+--   { segment = "world", index = 8, isWordLike = true },
+--   { segment = "!", index = 13, isWordLike = false },
+-- }
+
+-- Sentence boundaries
+segmenter.splitSentences("Hello!  Next")
+-- { "Hello!  ", "Next" }
+
+-- Category lookups
+segmenter.wordCategory(string.byte("A"))
+-- => segmenter.WordCategory.ALetter
 ```
 
 ## API
