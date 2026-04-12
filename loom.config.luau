@@ -1,7 +1,7 @@
 return {
 	package = {
-		name = "segmenter-luau",
-		version = "0.0.1",
+		name = "unicode-segmentation",
+		version = "1.0.0",
 		dependencies = {
 			lute = {
 				rev = "0.1.0-nightly.20260408",
