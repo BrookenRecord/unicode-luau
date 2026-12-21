@@ -68,6 +68,16 @@ test.suite("CodegenPipeline", function(suite)
 		assert.eq(cases[1].input, table.concat(cases[1].expected))
 	end)
 
+	suite:case("parseTestDataStartingWithNoBreak", function(assert)
+		-- Line break cases start with × (LB2), not ÷.
+		const cases = parseTests("× 0061 × 0020 ÷ 0062 ÷\t# comment\n÷ 0063 ÷ 0064 ÷\n")
+
+		assert.eq(#cases, 2)
+		assert.eq(cases[1].expected, { "a ", "b" })
+		assert.eq(cases[1].input, "a b")
+		assert.eq(cases[2].expected, { "c", "d" })
+	end)
+
 	suite:case("emitModuleFormat", function(assert)
 		const packed = core.packRanges({
 			{ from = 0x41, to = 0x5A, category = 1 },

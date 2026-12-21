@@ -13,6 +13,8 @@ return {
 		"auxiliary/GraphemeBreakTest.txt",
 		"auxiliary/WordBreakTest.txt",
 		"auxiliary/SentenceBreakTest.txt",
+		"auxiliary/LineBreakTest.txt",
+		"LineBreak.txt",
 		"DerivedCoreProperties.txt",
 		"extracted/DerivedGeneralCategory.txt",
 		"emoji/emoji-data.txt",
@@ -31,5 +33,6 @@ return {
 		{ directory = "core", name = "unicode-core" },
 		{ directory = "properties", name = "unicode-properties" },
 		{ directory = "segmentation", name = "unicode-segmentation" },
+		{ directory = "linebreak", name = "unicode-linebreak" },
 	},
 }

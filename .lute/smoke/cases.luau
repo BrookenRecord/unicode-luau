@@ -5,6 +5,7 @@
 --- Returns a description of each failure; an empty list means that every case passed.
 
 const core = require("@unicode-core")
+const linebreak = require("@unicode-linebreak")
 const properties = require("@unicode-properties")
 const segmentation = require("@unicode-segmentation")
 
@@ -48,6 +49,12 @@ return function(): { string }
 	check("segmentation: decimal number", segmentation.splitWords("pi is 3.14")[5], "3.14")
 	check("segmentation: sentences", segmentation.splitSentences("Hello!  Next")[1], "Hello!  ")
 	check("segmentation: word category", segmentation.wordCategory(0x41), segmentation.WordCategory.ALetter)
+
+	check("linebreak: spaces", #linebreak.split("The quick fox"), 3)
+	check("linebreak: CR LF is mandatory", linebreak.breaks("a\r\nb")[1].isMandatory, true)
+	check("linebreak: ideographs", #linebreak.split("\u{65E5}\u{672C}\u{8A9E}\u{3002}"), 3)
+	check("linebreak: number", linebreak.split("costs $(12.50)!")[2], "$(12.50)!")
+	check("linebreak: class", linebreak.lineBreakClass(0x0E01), linebreak.LineBreakClass.SA)
 
 	if count == 0 then
 		table.insert(failures, "no case ran")

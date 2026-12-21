@@ -7,6 +7,7 @@ return {
 			["unicode-core"] = "./packages/core/src",
 			["unicode-properties"] = "./packages/properties/src",
 			["unicode-segmentation"] = "./packages/segmentation/src",
+			["unicode-linebreak"] = "./packages/linebreak/src",
 		},
 	},
 	lute = {

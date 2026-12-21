@@ -1,11 +1,58 @@
--- Run with: lute run fuzz -- exhaustive 5
+--- `lute run fuzz [word|line] [exhaustive] [length]`: compares the Luau packages with a Rust implementation of the
+--- same algorithm, on every sequence of representative code points up to `length` long (5 by default) and on every
+--- single code point. `word` compares word boundaries with the `unicode-segmentation` crate (`fuzz/word-rust`), and is the
+--- default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`), after checking ICU4X against
+--- LineBreakTest.txt, and adds random texts.
 
 const fs = require("@std/fs")
 const path = require("@std/path")
 const process = require("@std/process")
 const system = require("@std/system")
 
-const fuzz = require("./lib/fuzz-word")
+const fuzzLine = require("./lib/fuzz-line")
+const fuzzWord = require("./lib/fuzz-word")
+
+type Mode = "exhaustive" | "sweep" | "random"
+
+type Target = {
+	--- The Cargo project under `fuzz/`.
+	manifest: string,
+	generate: (mode: Mode, maxLen: number, seed: number, writeLine: (string) -> ()) -> (),
+	processFile: (inputPath: string, outputPath: string) -> (),
+	--- Arguments for a run of the Rust program that checks it against the official test file, if it has one.
+	selfCheck: { string }?,
+	modes: { Mode },
+}
+
+const TARGETS: { [string]: Target } = {
+	word = {
+		manifest = "word-rust",
+		generate = function(mode, maxLen, _seed, writeLine)
+			if mode == "exhaustive" then
+				fuzzWord.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
+			else
+				fuzzWord.generate({ mode = "sweep" }, writeLine)
+			end
+		end,
+		processFile = fuzzWord.processFile,
+		modes = { "exhaustive", "sweep" },
+	},
+	line = {
+		manifest = "line-rust",
+		generate = function(mode, maxLen, seed, writeLine)
+			if mode == "exhaustive" then
+				fuzzLine.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
+			elseif mode == "sweep" then
+				fuzzLine.generate({ mode = "sweep" }, writeLine)
+			else
+				fuzzLine.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
+			end
+		end,
+		processFile = fuzzLine.processFile,
+		selfCheck = { "--conformance", "unicode-data/auxiliary/LineBreakTest.txt" },
+		modes = { "exhaustive", "sweep", "random" },
+	},
+}
 
 const args = { ... }
 if args[1] and (args[1] == "fuzz" or string.sub(args[1], -5) == ".luau") then
@@ -15,10 +62,15 @@ if args[1] == "--" then
 	table.remove(args, 1)
 end
 
+local targetName = "word"
+if args[1] and TARGETS[args[1]] then
+	targetName = table.remove(args, 1) :: string
+end
+const target = TARGETS[targetName]
+
 const mode = args[1]
 local maxLen = 5
 local runExhaustive = true
-const runSweep = true
 
 if mode == "sweep" then
 	runExhaustive = false
@@ -29,7 +81,8 @@ else
 	end
 end
 
-math.randomseed(os.time())
+const seed = os.time()
+math.randomseed(seed)
 
 const function quote(value: string): string
 	return `"{string.gsub(value, '"', '\\"')}"`
@@ -108,7 +161,7 @@ const rootPath = process.cwd()
 const root = path.format(rootPath)
 
 const runId = `{os.time()}-{math.random(1000, 9999)}`
-const tempDir = path.join(system.tmpdir(), `segmenter-word-fuzz-{runId}`)
+const tempDir = path.join(system.tmpdir(), `unicode-luau-{targetName}-fuzz-{runId}`)
 fs.createDirectory(tempDir, { makeParents = true })
 
 const function pathString(value: path.Path): string
@@ -116,55 +169,56 @@ const function pathString(value: path.Path): string
 end
 
 const tempDirPath = pathString(tempDir)
+const manifestPath = pathString(path.join(rootPath, "fuzz", target.manifest, "Cargo.toml"))
+log(`[fuzz] target: {targetName}`)
 log(`[fuzz] temp dir: {tempDirPath}`)
 log(`[fuzz] exhaustive sequences: {runExhaustive and "yes" or "no"} (maxLen={maxLen})`)
-log(`[fuzz] codepoint sweep: {runSweep and "yes" or "no"}`)
+for _, targetMode in target.modes do
+	if targetMode == "random" then
+		log(`[fuzz] random texts: seed {seed}`)
+	end
+end
 
-const function runCase(label: string, options: { mode: "exhaustive" | "sweep", maxLen: number? })
-	const casesPath = pathString(path.join(tempDir, `cases-{label}.txt`))
-	const rustPath = pathString(path.join(tempDir, `rust-{label}.txt`))
-	const luauPath = pathString(path.join(tempDir, `luau-{label}.txt`))
-	const diffPath = pathString(path.join(tempDir, `diff-{label}.txt`))
+const cargo = `cargo run --quiet --release --manifest-path {quote(manifestPath)}`
 
-	const manifestPath = pathString(path.join(rootPath, "fuzz", "word-rust", "Cargo.toml"))
+if target.selfCheck then
+	const selfCheck = table.concat(target.selfCheck, " ")
+	runCommand("rust-self-check", `{cargo} -- {selfCheck}`, root)
+end
 
-	runStep(`generate-{label}`, function()
+const function runCase(mode: Mode)
+	const casesPath = pathString(path.join(tempDir, `cases-{mode}.txt`))
+	const rustPath = pathString(path.join(tempDir, `rust-{mode}.txt`))
+	const luauPath = pathString(path.join(tempDir, `luau-{mode}.txt`))
+	const diffPath = pathString(path.join(tempDir, `diff-{mode}.txt`))
+
+	runStep(`generate-{mode}`, function()
 		const handle = fs.open(casesPath, "w+")
-		if options.mode == "exhaustive" then
-			fuzz.generate({ mode = "exhaustive", maxLen = options.maxLen }, function(line)
-				fs.write(handle, line .. "\n")
-			end)
-		else
-			fuzz.generate({ mode = "sweep" }, function(line)
-				fs.write(handle, line .. "\n")
-			end)
-		end
+		target.generate(mode, maxLen, seed, function(line)
+			fs.write(handle, line .. "\n")
+		end)
 		fs.close(handle)
 	end)
-	log(`[fuzz] {label} cases: {casesPath}`)
+	log(`[fuzz] {mode} cases: {casesPath}`)
 
-	const rustCmd = `cargo run --manifest-path {quote(manifestPath)} < {quote(casesPath)} > {quote(rustPath)}`
-	runCommand(`rust-{label}`, rustCmd, root)
-	log(`[fuzz] {label} rust output: {rustPath}`)
+	runCommand(`rust-{mode}`, `{cargo} < {quote(casesPath)} > {quote(rustPath)}`, root)
+	log(`[fuzz] {mode} rust output: {rustPath}`)
 
-	runStep(`luau-{label}`, function()
-		fuzz.processFile(casesPath, luauPath)
+	runStep(`luau-{mode}`, function()
+		target.processFile(casesPath, luauPath)
 	end)
-	log(`[fuzz] {label} luau output: {luauPath}`)
+	log(`[fuzz] {mode} luau output: {luauPath}`)
 
-	return runDiff(label, rustPath, luauPath, diffPath, root)
+	return runDiff(mode, rustPath, luauPath, diffPath, root)
 end
 
 local allOk = true
 
-if runExhaustive then
-	if not runCase("exhaustive", { mode = "exhaustive", maxLen = maxLen }) then
-		allOk = false
+for _, mode in target.modes do
+	if mode == "exhaustive" and not runExhaustive then
+		continue
 	end
-end
-
-if runSweep then
-	if not runCase("sweep", { mode = "sweep" }) then
+	if not runCase(mode) then
 		allOk = false
 	end
 end

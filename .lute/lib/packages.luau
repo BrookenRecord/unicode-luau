@@ -22,6 +22,7 @@ const MANIFESTS: { [string]: unknown } = {
 	core = require("../../packages/core/pkg"),
 	properties = require("../../packages/properties/pkg"),
 	segmentation = require("../../packages/segmentation/pkg"),
+	linebreak = require("../../packages/linebreak/pkg"),
 }
 
 const function field(where: string, value: unknown, name: string): unknown
