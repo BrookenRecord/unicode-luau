@@ -66,8 +66,12 @@ jobs:
           workspaces: |
             fuzz/word-rust
             fuzz/line-rust
+            fuzz/bidi-rust
       - name: Fuzz word boundaries
         run: lute run fuzz word exhaustive 3
       - name: Fuzz line breaks
         if: success() || failure()
         run: lute run fuzz line exhaustive 3
+      - name: Fuzz bidi levels and order
+        if: success() || failure()
+        run: lute run fuzz bidi exhaustive 3

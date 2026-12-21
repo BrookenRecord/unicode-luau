@@ -1,14 +1,16 @@
---- `lute run fuzz [word|line] [exhaustive] [length]`: compares the Luau packages with a Rust implementation of the
+--- `lute run fuzz [word|line|bidi] [exhaustive] [length]`: compares the Luau packages with a Rust implementation of the
 --- same algorithm, on every sequence of representative code points up to `length` long (5 by default) and on every
 --- single code point. `word` compares word boundaries with the `unicode-segmentation` crate (`fuzz/word-rust`), and is the
 --- default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`), after checking ICU4X against
---- LineBreakTest.txt, and adds random texts.
+--- LineBreakTest.txt, and adds random texts. `bidi` compares embedding levels and visual order with the `unicode-bidi`
+--- crate (`fuzz/bidi-rust`), after checking it against BidiCharacterTest.txt, and adds random texts.
 
 const fs = require("@std/fs")
 const path = require("@std/path")
 const process = require("@std/process")
 const system = require("@std/system")
 
+const fuzzBidi = require("./lib/fuzz-bidi")
 const fuzzLine = require("./lib/fuzz-line")
 const fuzzWord = require("./lib/fuzz-word")
 
@@ -50,6 +52,21 @@ const TARGETS: { [string]: Target } = {
 		end,
 		processFile = fuzzLine.processFile,
 		selfCheck = { "--conformance", "unicode-data/auxiliary/LineBreakTest.txt" },
+		modes = { "exhaustive", "sweep", "random" },
+	},
+	bidi = {
+		manifest = "bidi-rust",
+		generate = function(mode, maxLen, seed, writeLine)
+			if mode == "exhaustive" then
+				fuzzBidi.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
+			elseif mode == "sweep" then
+				fuzzBidi.generate({ mode = "sweep" }, writeLine)
+			else
+				fuzzBidi.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
+			end
+		end,
+		processFile = fuzzBidi.processFile,
+		selfCheck = { "--conformance", "unicode-data/BidiCharacterTest.txt" },
 		modes = { "exhaustive", "sweep", "random" },
 	},
 }

@@ -4,6 +4,7 @@
 ---
 --- Returns a description of each failure; an empty list means that every case passed.
 
+const bidi = require("@unicode-bidi")
 const core = require("@unicode-core")
 const linebreak = require("@unicode-linebreak")
 const properties = require("@unicode-properties")
@@ -55,6 +56,17 @@ return function(): { string }
 	check("linebreak: ideographs", #linebreak.split("\u{65E5}\u{672C}\u{8A9E}\u{3002}"), 3)
 	check("linebreak: number", linebreak.split("costs $(12.50)!")[2], "$(12.50)!")
 	check("linebreak: class", linebreak.lineBreakClass(0x0E01), linebreak.LineBreakClass.SA)
+
+	-- "abc " then Hebrew alef, bet, gimel: the Hebrew reads right to left.
+	const mixed = bidi.analyze("abc \u{5D0}\u{5D1}\u{5D2}")
+	check("bidi: paragraph level", mixed.paragraphs[1].level, 0)
+	check("bidi: visual order", table.concat(bidi.visualOrder(mixed, 1, 10), " "), "1 2 3 4 9 7 5")
+	-- Arabic alef, a space, then 123: the paragraph is right to left, and the number stays left to right.
+	const arabic = bidi.analyze("\u{627} 123")
+	const runs = bidi.visualRuns(arabic, 1, #"\u{627} 123")
+	check("bidi: arabic number first", runs[1].index, 4)
+	check("bidi: arabic number level", runs[1].level, 2)
+	check("bidi: mirror", bidi.mirror(0x28), 0x29)
 
 	if count == 0 then
 		table.insert(failures, "no case ran")
