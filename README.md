@@ -1,122 +1,75 @@
 <div align="center">
 
-# `✂️ Unicode Segmentation`
+# unicode-luau
 
-**A lightweight implementation of the [Unicode Text Segmentation (UAX #29)](https://www.unicode.org/reports/tr29/)**
+**Unicode algorithms in pure Luau, for Roblox, Lute and any other Luau runtime**
 
-[![Static Code Analysis](https://github.com/grilme99/unicode-segmentation/actions/workflows/ci.yml/badge.svg)](https://github.com/grilme99/unicode-segmentation/actions/workflows/ci.yml) [![Tests](https://github.com/grilme99/unicode-segmentation/actions/workflows/tests.yml/badge.svg)](https://github.com/grilme99/unicode-segmentation/actions/workflows/tests.yml)
+[![CI](https://github.com/BrookenRecord/unicode-luau/actions/workflows/ci.yml/badge.svg)](https://github.com/BrookenRecord/unicode-luau/actions/workflows/ci.yml)
 
 </div>
 
-- **Spec compliant**: Up-to-date Unicode data, verified by the official Unicode test suites and fuzzed against Rust's own unicode segmentation.
+unicode-luau is a family of small packages. Each one implements part of the Unicode Standard, and you install only
+the ones you need. They share one data pipeline and one Unicode version, and are released together.
 
-- **Excellent compatibility**: It works well in all Luau environments, on or off Roblox.
+| Package | Wally | What it does |
+| --- | --- | --- |
+| [unicode-segmentation](packages/segmentation/README.md) | `brookenrecord/unicode-segmentation` | Grapheme cluster, word and sentence boundaries ([UAX #29](https://www.unicode.org/reports/tr29/)) |
+| [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
-- **Zero-dependencies**: It doesn't bloat your packages and is very easy to review.
+- **Spec compliant**: every package is checked against the official Unicode test files, and segmentation is fuzzed
+  against Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation).
+- **Runs anywhere**: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
+- **No third-party dependencies**: packages depend only on each other, and are small enough to review.
+- **Small and fast**: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime
+  supports it.
+- **Modern Luau**: strict mode, the new type solver, and current syntax.
 
-- **Small bundle size**: It compresses the Unicode data and maintains a very small memory footprint.
-
-- **Extremely efficient**: It's carefully optimized for runtime performance.
-
-- **Modern Luau**: It's fully type-checked, runs on the new solver, and takes advantage of modern Luau features.
-
-## Quick Start
+## Quick start
 
 ```luau
-local segmenter = require("@pkg/segmenter")
+local segmenter = require("@unicode-segmentation")
 
--- Grapheme clusters
-segmenter.splitGraphemes("a̐éö̲\r\n")
--- { "a̐", "é", "ö̲", "\r\n" }
+segmenter.splitGraphemes("e\u{301}\u{1F1EF}\u{1F1F5}")
+-- { "é", "🇯🇵" }
 
--- Word segments (with isWordLike flag)
-segmenter.words("Hello, world!")
--- {
---   { segment = "Hello", index = 1, isWordLike = true },
---   { segment = ",", index = 6, isWordLike = false },
---   { segment = " ", index = 7, isWordLike = false },
---   { segment = "world", index = 8, isWordLike = true },
---   { segment = "!", index = 13, isWordLike = false },
--- }
-
--- Sentence boundaries
-segmenter.splitSentences("Hello!  Next")
--- { "Hello!  ", "Next" }
-
--- Category lookups
-segmenter.wordCategory(string.byte("A"))
--- => segmenter.WordCategory.ALetter
+segmenter.splitWords("Hello, world!")
+-- { "Hello", ",", " ", "world", "!" }
 ```
 
-## Installation (Wally)
+## Installation
 
-Add the dependency to your `wally.toml`:
+### Wally
 
 ```toml
 [dependencies]
-UnicodeSegmentation = "grilme99/unicode-segmentation@1.0.0"
+UnicodeSegmentation = "brookenrecord/unicode-segmentation@1.1.0"
 ```
 
-## API
+Wally installs each package's dependencies with it. Upgrading from `grilme99/unicode-segmentation`? See
+[MIGRATION.md](MIGRATION.md).
 
-All segment indices are **1-based byte offsets** in the original string.
+### Lute
 
-### Segment Types
+Add the packages to your `pkg.luau` from GitHub, then run `lute pkg install`. Each package's README has the entry.
 
-- `Segment`: `{ segment: string, index: number }`
-- `WordSegment`: `{ segment: string, index: number, isWordLike: boolean }`
+## Unicode® version
 
-### Grapheme Segmentation
+Every package implements Unicode® 17.0.0. The repository pins one Unicode version for all of its packages, so they
+always agree with each other: a new Unicode version is a new release of every package.
 
-- `segmenter.graphemes(input: string): { Segment }`
-- `segmenter.splitGraphemes(input: string): { string }`
-- `segmenter.countGraphemes(input: string): number`
+## Development
 
-### Word Segmentation
+Install [Rokit](https://github.com/rojo-rbx/rokit), then:
 
-- `segmenter.words(input: string): { WordSegment }`
-- `segmenter.splitWords(input: string): { string }`
-- `segmenter.countWords(input: string): number`
-
-### Sentence Segmentation
-
-- `segmenter.sentences(input: string): { Segment }`
-- `segmenter.splitSentences(input: string): { string }`
-- `segmenter.countSentences(input: string): number`
-
-### Category Lookups
-
-Each category lookup returns a numeric enum value; use the matching enum table
-to interpret it:
-
-- `segmenter.graphemeCategory(codepoint: number): number`
-- `segmenter.wordCategory(codepoint: number): number`
-- `segmenter.sentenceCategory(codepoint: number): number`
-- `segmenter.GraphemeCategory`
-- `segmenter.WordCategory`
-- `segmenter.SentenceCategory`
-
-## Testing
-
-Run the full test suite:
-
-```shell
-lute test tests
+```sh
+rokit install
+lute run check   # formatting, lint and types
+lute run test    # every package's tests
+lute run format  # format in place
 ```
 
-## Unicode® Version
+[AGENTS.md](AGENTS.md) explains the project, its tooling and its conventions, for people as well as agents.
 
-Unicode® 17.0.0
+## License
 
-Unicode® Standard Annex \#29 - [Revision 47](https://www.unicode.org/reports/tr29/tr29-47.html) (2025-08-17)
-
-## Runtime Compatibility
-
-This library runs in any Luau runtime that supports `buffer`, `utf8`, `bit32`,
-and the standard `string`/`table` APIs. It is designed to run both in Lute and
-on Roblox.
-
-## Acknowledgments
-
-- **The Rust Unicode team ([@unicode-rs](https://github.com/unicode-rs))**:\
-   The implementation is based heavily on Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) library.
+unicode-luau is [MIT licensed](LICENSE.md).
