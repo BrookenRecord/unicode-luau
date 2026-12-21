@@ -67,6 +67,7 @@ jobs:
             fuzz/word-rust
             fuzz/line-rust
             fuzz/bidi-rust
+            fuzz/normalization-rust
       - name: Fuzz word boundaries
         run: lute run fuzz word exhaustive 3
       - name: Fuzz line breaks
@@ -75,3 +76,6 @@ jobs:
       - name: Fuzz bidi levels and order
         if: success() || failure()
         run: lute run fuzz bidi exhaustive 3
+      - name: Fuzz normalization
+        if: success() || failure()
+        run: lute run fuzz normalization exhaustive 3

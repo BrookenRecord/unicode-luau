@@ -9,6 +9,7 @@ return {
 			["unicode-segmentation"] = "./packages/segmentation/src",
 			["unicode-linebreak"] = "./packages/linebreak/src",
 			["unicode-bidi"] = "./packages/bidi/src",
+			["unicode-normalization"] = "./packages/normalization/src",
 		},
 	},
 	lute = {

@@ -1,5 +1,5 @@
---- `lute run bench [text]`: times segmentation, line breaking and bidi in three modes and prints a table. With an argument,
---- only the cases whose name contains it run.
+--- `lute run bench [text]`: times segmentation, line breaking, bidi and normalization in three modes and prints a table.
+--- With an argument, only the cases whose name contains it run.
 ---
 --- - interpreted: a copy of the packages with every `@native` attribute removed.
 --- - as written: the packages as they are, with `@native` on the functions that need it.
@@ -21,6 +21,7 @@ const BENCHES = {
 	"packages/segmentation/benches/segment.luau",
 	"packages/linebreak/benches/linebreak.luau",
 	"packages/bidi/benches/bidi.luau",
+	"packages/normalization/benches/normalization.luau",
 }
 
 type Transform = (source: string) -> string

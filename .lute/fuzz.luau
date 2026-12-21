@@ -1,9 +1,11 @@
---- `lute run fuzz [word|line|bidi] [exhaustive] [length]`: compares the Luau packages with a Rust implementation of the
---- same algorithm, on every sequence of representative code points up to `length` long (5 by default) and on every
---- single code point. `word` compares word boundaries with the `unicode-segmentation` crate (`fuzz/word-rust`), and is the
---- default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`), after checking ICU4X against
---- LineBreakTest.txt, and adds random texts. `bidi` compares embedding levels and visual order with the `unicode-bidi`
---- crate (`fuzz/bidi-rust`), after checking it against BidiCharacterTest.txt, and adds random texts.
+--- `lute run fuzz [word|line|bidi|normalization] [exhaustive] [length]`: compares the Luau packages with a Rust
+--- implementation of the same algorithm, on every sequence of representative code points up to `length` long (5 by
+--- default) and on every single code point. `word` compares word boundaries with the `unicode-segmentation` crate
+--- (`fuzz/word-rust`), and is the default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`),
+--- after checking ICU4X against LineBreakTest.txt, and adds random texts. `bidi` compares embedding levels and visual
+--- order with the `unicode-bidi` crate (`fuzz/bidi-rust`), after checking it against BidiCharacterTest.txt, and adds
+--- random texts. `normalization` compares NFC, NFD, NFKC and NFKD with ICU4X (`fuzz/normalization-rust`), after
+--- checking ICU4X against NormalizationTest.txt, and adds random texts.
 
 const fs = require("@std/fs")
 const path = require("@std/path")
@@ -12,6 +14,7 @@ const system = require("@std/system")
 
 const fuzzBidi = require("./lib/fuzz-bidi")
 const fuzzLine = require("./lib/fuzz-line")
+const fuzzNormalization = require("./lib/fuzz-normalization")
 const fuzzWord = require("./lib/fuzz-word")
 
 type Mode = "exhaustive" | "sweep" | "random"
@@ -67,6 +70,21 @@ const TARGETS: { [string]: Target } = {
 		end,
 		processFile = fuzzBidi.processFile,
 		selfCheck = { "--conformance", "unicode-data/BidiCharacterTest.txt" },
+		modes = { "exhaustive", "sweep", "random" },
+	},
+	normalization = {
+		manifest = "normalization-rust",
+		generate = function(mode, maxLen, seed, writeLine)
+			if mode == "exhaustive" then
+				fuzzNormalization.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
+			elseif mode == "sweep" then
+				fuzzNormalization.generate({ mode = "sweep" }, writeLine)
+			else
+				fuzzNormalization.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
+			end
+		end,
+		processFile = fuzzNormalization.processFile,
+		selfCheck = { "--conformance", "unicode-data/NormalizationTest.txt" },
 		modes = { "exhaustive", "sweep", "random" },
 	},
 }

@@ -29,10 +29,11 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run format` | Formats the repository in place |
 | `lute run generate` | Rewrites every package's `src/generated/` and test data from `unicode-data/` |
 | `lute run fetch-data` | Downloads the Unicode files that `.lute/lib/config.luau` lists into `unicode-data/` |
-| `lute run bench [text]` | Times segmentation, line breaking and bidi interpreted, as written and all native, or only the cases whose name contains the text |
+| `lute run bench [text]` | Times segmentation, line breaking, bidi and normalization interpreted, as written and all native, or only the cases whose name contains the text |
 | `lute run fuzz word exhaustive 3` | Compares word boundaries with Rust's `unicode-segmentation`. Needs `cargo` |
 | `lute run fuzz line exhaustive 3` | Checks ICU4X against `LineBreakTest.txt`, then compares line breaks with it. Needs `cargo` |
 | `lute run fuzz bidi exhaustive 3` | Checks Rust's `unicode-bidi` against `BidiCharacterTest.txt`, then compares levels and visual order with it. Needs `cargo` |
+| `lute run fuzz normalization exhaustive 3` | Checks ICU4X against `NormalizationTest.txt`, then compares all four forms with it. Needs `cargo` |
 | `lute run build` | Builds each package into `build/<name>/` for Wally and Rojo |
 | `lute run smoke` | Builds `build/smoke/smoke.rbxl`, which installs the packages the way Wally does and runs smoke cases |
 
@@ -60,7 +61,7 @@ lute check packages/core/src/rangeTable.luau
 | `.lute/lints/` | Custom lint rules, applied to `packages/*/src/` only |
 | `.lute/smoke/cases.luau` | Smoke cases, run in Roblox by `lute run smoke` and in Lute by `lute run test` |
 | `.lute/tests/` | Tests of the commands themselves |
-| `fuzz/word-rust/`, `fuzz/line-rust/`, `fuzz/bidi-rust/` | The Rust programs that `lute run fuzz word`, `line` and `bidi` compare against |
+| `fuzz/word-rust/`, `fuzz/line-rust/`, `fuzz/bidi-rust/`, `fuzz/normalization-rust/` | The Rust programs that `lute run fuzz word`, `line`, `bidi` and `normalization` compare against |
 | `.config.luau` | Luau language mode, lint rules and the aliases between packages |
 
 ## Packages
@@ -181,7 +182,7 @@ Test behaviour through the public API where possible. A bug fix starts with a te
 
 ## Benchmarks
 
-`lute run bench` times segmentation, line breaking and bidi in new processes, in three modes: interpreted, as written, and
+`lute run bench` times segmentation, line breaking, bidi and normalization in new processes, in three modes: interpreted, as written, and
 with every module native. Times vary, so `lute run test` and CI do not run it.
 
 To find out whether a change makes a package faster, keep a copy of the repository without the change and one more,
