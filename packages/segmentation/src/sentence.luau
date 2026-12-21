@@ -1,4 +1,3 @@
---!native
 --!optimize 2
 
 local core = require("./core")
@@ -38,6 +37,7 @@ local STATE_STERM = 10
 
 type State = { number }
 
+@native
 local function nextByteIndex(input: string, index: number): number
 	local nextIndex = utf8.offset(input, 2, index)
 	if nextIndex == nil then
@@ -46,6 +46,7 @@ local function nextByteIndex(input: string, index: number): number
 	return nextIndex
 end
 
+@native
 local function stateNext(state: State, category: number): State
 	if state[4] == STATE_CLOSEPLUS and category == SC_CLOSE then
 		return state
@@ -82,18 +83,22 @@ local function stateNext(state: State, category: number): State
 	}
 end
 
+@native
 local function stateEnd(state: State): State
 	return { state[2], state[3], state[4], STATE_EOT }
 end
 
+@native
 local function stateMatch1(state: State, part: number): boolean
 	return state[4] == part
 end
 
+@native
 local function stateMatch2(state: State, part1: number, part2: number): boolean
 	return state[3] == part1 and state[4] == part2
 end
 
+@native
 local function matchSB8(state: State, ahead: string): boolean
 	local index = state[4] == STATE_SPPLUS and 3 or 4
 	if state[index] == STATE_CLOSEPLUS then
@@ -126,6 +131,7 @@ local function matchSB8(state: State, ahead: string): boolean
 	return false
 end
 
+@native
 local function matchSB8a(state: State): boolean
 	local index = state[4] == STATE_SPPLUS and 3 or 4
 	if state[index] == STATE_CLOSEPLUS then
@@ -135,11 +141,13 @@ local function matchSB8a(state: State): boolean
 	return state[index] == STATE_STERM or state[index] == STATE_ATERM
 end
 
+@native
 local function matchSB9(state: State): boolean
 	local index = state[4] == STATE_CLOSEPLUS and 3 or 4
 	return state[index] == STATE_STERM or state[index] == STATE_ATERM
 end
 
+@native
 local function matchSB11(state: State): boolean
 	local index: number
 	if state[4] == STATE_SEP or state[4] == STATE_CR or state[4] == STATE_LF then
@@ -160,6 +168,7 @@ local function matchSB11(state: State): boolean
 end
 
 --- Segments text into sentence boundary segments with byte offsets.
+@native
 local function segment(input: string): { Segment }
 	if input == "" then
 		return {}

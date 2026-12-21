@@ -1,7 +1,4 @@
---!native
 --!optimize 2
-
-local unicodeCore = require("@unicode-core")
 
 local core = require("./core")
 local emojiData = require("./generated/emoji-data")
@@ -10,7 +7,7 @@ local wordData = require("./generated/word-data")
 
 type WordSegment = types.WordSegment
 
-local lookupCategoryWithAscii = unicodeCore.rangeTable.lookupCategoryWithAscii
+local lookupCategoryWithAscii = core.lookupCategoryWithAscii
 
 local categories = wordData.categories
 local WC_ANY = categories.Any
@@ -60,22 +57,27 @@ local function isAscii(input: string): boolean
 	return input:find("[\128-\255]") == nil
 end
 
+@native
 local function isAsciiDigit(byte: number): boolean
 	return byte >= 0x30 and byte <= 0x39
 end
 
+@native
 local function isAsciiAlpha(byte: number): boolean
 	return (byte >= 0x41 and byte <= 0x5A) or (byte >= 0x61 and byte <= 0x7A)
 end
 
+@native
 local function isAsciiAlnum(byte: number): boolean
 	return isAsciiDigit(byte) or isAsciiAlpha(byte)
 end
 
+@native
 local function isAsciiCore(byte: number): boolean
 	return isAsciiAlnum(byte) or byte == 0x5F
 end
 
+@native
 local function isAsciiInfix(byte: number, prev: number, next: number): boolean
 	if (byte == 0x2E or byte == 0x2C or byte == 0x3B or byte == 0x27) and isAsciiDigit(prev) and isAsciiDigit(next) then
 		return true
@@ -86,6 +88,7 @@ local function isAsciiInfix(byte: number, prev: number, next: number): boolean
 	return false
 end
 
+@native
 local function nextByteIndex(input: string, index: number): number
 	local nextIndex = utf8.offset(input, 2, index)
 	if nextIndex == nil then
@@ -94,6 +97,7 @@ local function nextByteIndex(input: string, index: number): number
 	return nextIndex
 end
 
+@native
 local function peekCategory(input: string, index: number): number?
 	if index > #input then
 		return nil
@@ -102,10 +106,12 @@ local function peekCategory(input: string, index: number): number?
 	return core.lookupWordCategory(codepoint)
 end
 
+@native
 local function isExtendedPictographic(codepoint: number): boolean
 	return lookupCategoryWithAscii(EMOJI_ASCII, EMOJI_RANGES, codepoint) == EMOJI_EXTENDED
 end
 
+@native
 local function segmentAscii(input: string): { WordSegment }
 	local segments = {}
 	local length = #input
@@ -172,6 +178,7 @@ local function segmentAscii(input: string): { WordSegment }
 end
 
 --- Segments text into word boundaries using the Unicode path (test-only).
+@native
 local function segmentUnicode(input: string): { WordSegment }
 	if input == "" then
 		return {}

@@ -1,4 +1,3 @@
---!native
 --!optimize 2
 
 local lookupValueToCharacter = buffer.create(64)

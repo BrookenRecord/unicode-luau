@@ -1,4 +1,3 @@
---!native
 --!optimize 2
 
 local core = require("./core")
@@ -27,6 +26,7 @@ local GC_ZWJ = categories.ZWJ
 local INDIC_START = 0x0915
 
 --- Segments text into extended grapheme clusters with byte offsets.
+@native
 local function segment(input: string): { Segment }
 	local segments = {}
 	local segmentStart: number? = nil
