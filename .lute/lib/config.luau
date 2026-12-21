@@ -16,6 +16,10 @@ return {
 		"DerivedCoreProperties.txt",
 		"extracted/DerivedGeneralCategory.txt",
 		"emoji/emoji-data.txt",
+		"EastAsianWidth.txt",
+		"Scripts.txt",
+		"ScriptExtensions.txt",
+		"PropertyValueAliases.txt",
 	},
 
 	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
@@ -25,6 +29,7 @@ return {
 	--- Every package, in dependency order. `directory` is under `packages/`.
 	PACKAGES = {
 		{ directory = "core", name = "unicode-core" },
+		{ directory = "properties", name = "unicode-properties" },
 		{ directory = "segmentation", name = "unicode-segmentation" },
 	},
 }

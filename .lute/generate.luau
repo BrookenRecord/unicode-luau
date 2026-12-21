@@ -8,6 +8,7 @@ const process = require("@std/process")
 const config = require("./lib/config")
 const rangeTable = require("@unicode-core").rangeTable
 const emitModule = require("./lib/emit-module")
+const generateProperties = require("./lib/generate-properties")
 const parseProperties = require("./lib/parse-properties").parseProperties
 const parseTests = require("./lib/parse-tests").parseTestData
 
@@ -24,6 +25,7 @@ end
 
 const SEGMENTATION_GENERATED = file("packages", "segmentation", "src", "generated")
 const SEGMENTATION_TESTS = file("packages", "segmentation", "tests")
+const PROPERTIES_GENERATED = file("packages", "properties", "src", "generated")
 
 const SURROGATE_START = 0xD800
 const SURROGATE_END = 0xDFFF
@@ -372,8 +374,14 @@ const function main()
 	const testDataPath = file(SEGMENTATION_TESTS, "test-data.luau")
 	emitTestData(testDataPath, graphemeTests, wordTests, sentenceTests)
 
+	ensureDirectory(PROPERTIES_GENERATED)
+	generateProperties.generate(readUnicodeFile, PROPERTIES_GENERATED)
+
 	-- Committed files are formatted, so format the output too: a run on unchanged data then changes nothing.
-	const formatted = process.run({ "stylua", SEGMENTATION_GENERATED, testDataPath }, { stdio = "inherit" })
+	const formatted = process.run(
+		{ "stylua", SEGMENTATION_GENERATED, testDataPath, PROPERTIES_GENERATED },
+		{ stdio = "inherit" }
+	)
 	if not formatted.ok then
 		error("stylua failed on the generated files")
 	end

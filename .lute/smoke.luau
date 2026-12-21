@@ -88,7 +88,7 @@ for _, package in packages.list do
 	end
 end
 
--- The game's own aliases, so that the cases can require `@unicode-core` and `@unicode-segmentation` as in Lute.
+-- The game's own aliases, so that the cases can require each package by its alias, as in Lute.
 const gameAliases: { string } = {}
 for _, package in packages.list do
 	table.insert(gameAliases, `\t\t\t["{package.name}"] = "./Packages/{package.name}",`)

@@ -69,6 +69,9 @@ lute check packages/core/src/rangeTable.luau
 - Every package has the same version and is released together. `.lute/lib/packages.luau` fails when they differ.
 - On Wally they are published as `brookenrecord/<name>`. Wally accepts only lowercase scopes.
 - Packages depend on each other by path in `pkg.luau`, and require each other by alias: `require("@unicode-core")`.
+- Depend on another package for its code or its large tables, not for one small table: requiring a package loads all
+  of its data. Generate the small table into the package that needs it instead, and test that it agrees with the other
+  package for every code point, as `packages/segmentation/tests/properties.test.luau` does.
 
 ## Code rules
 
