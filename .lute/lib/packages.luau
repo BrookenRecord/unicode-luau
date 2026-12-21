@@ -12,6 +12,7 @@ export type Package = {
 	--- The package's own folder of code, relative to its directory.
 	read contentRoot: string,
 	read readme: string?,
+	read description: string,
 	--- By alias, which is also the name of the package depended on.
 	read dependencies: { read [string]: Dependency },
 }
@@ -71,12 +72,14 @@ const function readPackage(directory: string, expectedName: string, manifest: un
 		error(`{where} names the package {name}, but .lute/lib/config.luau calls it {expectedName}`, 0)
 	end
 	const readme = field(`{where}: package`, package, "readme")
+	const metadata = field(`{where}: package`, package, "metadata")
 	return table.freeze({
 		directory = directory,
 		name = name,
 		version = stringField(`{where}: package`, package, "version"),
 		contentRoot = stringField(`{where}: package`, package, "content_root"),
 		readme = if typeof(readme) == "string" then readme else nil,
+		description = stringField(`{where}: package.metadata`, metadata, "description"),
 		dependencies = table.freeze(
 			readDependencies(`{where}: package.dependencies`, field(`{where}: package`, package, "dependencies"))
 		),
