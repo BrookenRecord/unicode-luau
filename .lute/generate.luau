@@ -3,23 +3,25 @@
 
 local fs = require("@std/fs")
 local path = require("@std/path")
+local process = require("@std/process")
 
 local config = require("./lib/config")
+local rangeTable = require("@unicode-core").rangeTable
 local emitModule = require("./lib/emit-module")
 local parseProperties = require("./lib/parse-properties").parseProperties
 local parseTests = require("./lib/parse-tests").parseTestData
 
-export type Range = {
+type Range = {
 	from: number,
 	to: number,
 	category: number,
 }
 
+local SEGMENTATION_GENERATED = path.join("packages", "segmentation", "src", "generated")
+local SEGMENTATION_TESTS = path.join("packages", "segmentation", "tests")
+
 local SURROGATE_START = 0xD800
 local SURROGATE_END = 0xDFFF
-local BYTES_PER_RANGE = 8
-local CODEPOINT_MASK = 0x1FFFFF
-local CATEGORY_SHIFT = 21
 
 local GRAPHEME_CATEGORIES = {
 	"Any",
@@ -228,70 +230,9 @@ local function buildRanges(
 	return output
 end
 
-local function packRanges(ranges: { Range }): buffer
-	table.sort(ranges, function(a, b)
-		if a.from == b.from then
-			return a.to < b.to
-		end
-
-		return a.from < b.from
-	end)
-
-	local out = buffer.create(#ranges * BYTES_PER_RANGE)
-	for index, range in ranges do
-		local offset = (index - 1) * BYTES_PER_RANGE
-		local to = bit32.band(range.to, CODEPOINT_MASK)
-		local toAndCategory = bit32.bor(to, bit32.lshift(range.category, CATEGORY_SHIFT))
-
-		buffer.writeu32(out, offset, range.from)
-		buffer.writeu32(out, offset + 4, toAndCategory)
-	end
-
-	return out
-end
-
-local function lookupCategory(bufferData: buffer, codepoint: number): number
-	local rangeCount = buffer.len(bufferData) // BYTES_PER_RANGE
-	local low = 0
-	local high = rangeCount - 1
-
-	while low <= high do
-		local mid = (low + high) // 2
-		local offset = mid * BYTES_PER_RANGE
-		local from = buffer.readu32(bufferData, offset)
-		local toAndCategory = buffer.readu32(bufferData, offset + 4)
-		local to = bit32.band(toAndCategory, CODEPOINT_MASK)
-
-		if codepoint < from then
-			high = mid - 1
-		elseif codepoint > to then
-			low = mid + 1
-		else
-			return bit32.rshift(toAndCategory, CATEGORY_SHIFT)
-		end
-	end
-
-	return 0
-end
-
-local function buildAsciiTable(bufferData: buffer, defaultCategory: number?): buffer
-	local ascii = buffer.create(128)
-	local fallback = defaultCategory or 0
-
-	for codepoint = 0, 127 do
-		local category = lookupCategory(bufferData, codepoint)
-		if category == 0 then
-			category = fallback
-		end
-		buffer.writeu8(ascii, codepoint, category)
-	end
-
-	return ascii
-end
-
 local function emitBreakModule(outputPath: string, categories: { string }, ranges: { Range })
-	local rangeBuffer = packRanges(ranges)
-	local asciiBuffer = buildAsciiTable(rangeBuffer)
+	local rangeBuffer = rangeTable.packRanges(ranges)
+	local asciiBuffer = rangeTable.buildAsciiTable(rangeBuffer)
 	emitModule.emitDataModule(outputPath, {
 		categories = categories,
 		rangeBuffer = rangeBuffer,
@@ -343,8 +284,8 @@ local function emitTestData(
 end
 
 local function main()
-	ensureDirectory(path.join("src", "generated"))
-	ensureDirectory("tests")
+	ensureDirectory(SEGMENTATION_GENERATED)
+	ensureDirectory(SEGMENTATION_TESTS)
 
 	local graphemeData = readUnicodeFile("auxiliary/GraphemeBreakProperty.txt")
 	local emojiData = readUnicodeFile("emoji/emoji-data.txt")
@@ -378,19 +319,23 @@ local function main()
 		})
 	end
 
-	emitBreakModule(path.join("src", "generated", "grapheme-data.luau"), GRAPHEME_CATEGORIES, graphemeRanges)
+	emitBreakModule(path.join(SEGMENTATION_GENERATED, "grapheme-data.luau"), GRAPHEME_CATEGORIES, graphemeRanges)
 
 	local emojiRanges = buildRanges({ Extended_Pictographic = extendedRanges }, { "Any", "Extended_Pictographic" })
-	emitBreakModule(path.join("src", "generated", "emoji-data.luau"), { "Any", "Extended_Pictographic" }, emojiRanges)
+	emitBreakModule(
+		path.join(SEGMENTATION_GENERATED, "emoji-data.luau"),
+		{ "Any", "Extended_Pictographic" },
+		emojiRanges
+	)
 
 	local incbRanges = buildRanges({
 		Consonant = derivedCoreProps.Consonant or {},
 		Linker = derivedCoreProps.Linker or {},
 	}, INCB_CATEGORIES)
-	emitBreakModule(path.join("src", "generated", "incb-data.luau"), INCB_CATEGORIES, incbRanges)
+	emitBreakModule(path.join(SEGMENTATION_GENERATED, "incb-data.luau"), INCB_CATEGORIES, incbRanges)
 
 	local alphabeticRanges = buildRanges({ Alphabetic = derivedCoreProps.Alphabetic or {} }, ALPHABETIC_CATEGORIES)
-	emitBreakModule(path.join("src", "generated", "alphabetic-data.luau"), ALPHABETIC_CATEGORIES, alphabeticRanges)
+	emitBreakModule(path.join(SEGMENTATION_GENERATED, "alphabetic-data.luau"), ALPHABETIC_CATEGORIES, alphabeticRanges)
 
 	local numericSource = {}
 	for _, key in { "Nd", "Nl", "No" } do
@@ -411,19 +356,29 @@ local function main()
 		})
 	end
 
-	emitBreakModule(path.join("src", "generated", "numeric-data.luau"), NUMERIC_CATEGORIES, numericRanges)
+	emitBreakModule(path.join(SEGMENTATION_GENERATED, "numeric-data.luau"), NUMERIC_CATEGORIES, numericRanges)
 
 	local wordRanges = buildRanges(wordProps, WORD_CATEGORIES)
-	emitBreakModule(path.join("src", "generated", "word-data.luau"), WORD_CATEGORIES, wordRanges)
+	emitBreakModule(path.join(SEGMENTATION_GENERATED, "word-data.luau"), WORD_CATEGORIES, wordRanges)
 
 	local sentenceRanges = buildRanges(sentenceProps, SENTENCE_CATEGORIES)
-	emitBreakModule(path.join("src", "generated", "sentence-data.luau"), SENTENCE_CATEGORIES, sentenceRanges)
+	emitBreakModule(path.join(SEGMENTATION_GENERATED, "sentence-data.luau"), SENTENCE_CATEGORIES, sentenceRanges)
 
 	local graphemeTests = parseTests(readUnicodeFile("auxiliary/GraphemeBreakTest.txt"))
 	local wordTests = parseTests(readUnicodeFile("auxiliary/WordBreakTest.txt"))
 	local sentenceTests = parseTests(readUnicodeFile("auxiliary/SentenceBreakTest.txt"))
 
-	emitTestData(path.join("tests", "test-data.luau"), graphemeTests, wordTests, sentenceTests)
+	local testDataPath = path.join(SEGMENTATION_TESTS, "test-data.luau")
+	emitTestData(testDataPath, graphemeTests, wordTests, sentenceTests)
+
+	-- Committed files are formatted, so format the output too: a run on unchanged data then changes nothing.
+	local formatted = process.run(
+		{ "stylua", path.format(SEGMENTATION_GENERATED), path.format(testDataPath) },
+		{ stdio = "inherit" }
+	)
+	if not formatted.ok then
+		error("stylua failed on the generated files")
+	end
 end
 
 main()

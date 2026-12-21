@@ -1,12 +1,16 @@
 --!native
 --!optimize 2
 
+local unicodeCore = require("@unicode-core")
+
 local core = require("./core")
 local emojiData = require("./generated/emoji-data")
 local types = require("./types")
 local wordData = require("./generated/word-data")
 
 type WordSegment = types.WordSegment
+
+local lookupCategoryWithAscii = unicodeCore.rangeTable.lookupCategoryWithAscii
 
 local categories = wordData.categories
 local WC_ANY = categories.Any
@@ -99,7 +103,7 @@ local function peekCategory(input: string, index: number): number?
 end
 
 local function isExtendedPictographic(codepoint: number): boolean
-	return core.lookupCategoryWithAscii(EMOJI_ASCII, EMOJI_RANGES, codepoint) == EMOJI_EXTENDED
+	return lookupCategoryWithAscii(EMOJI_ASCII, EMOJI_RANGES, codepoint) == EMOJI_EXTENDED
 end
 
 local function segmentAscii(input: string): { WordSegment }

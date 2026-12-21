@@ -1,6 +1,6 @@
 local test = require("@std/test")
 
-local segmenter = require("@src")
+local segmenter = require("@unicode-segmentation")
 local testData = require("./test-data")
 
 test.suite("SentenceBreakTest", function(suite)

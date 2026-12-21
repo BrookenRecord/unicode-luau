@@ -1,9 +1,9 @@
 local test = require("@std/test")
 
-local segmenter = require("@src")
+local segmenter = require("@unicode-segmentation")
 local testData = require("./test-data")
-local types = require("@src/types")
-local wordRuntime = require("@src/word")
+local types = require("@unicode-segmentation/types")
+local wordRuntime = require("@unicode-segmentation/word")
 
 local function collectWordLike(input: string): { string }
 	local segments = segmenter.words(input)

@@ -1,7 +1,7 @@
-local base64 = require("@src/base64")
+local base64 = require("@unicode-core").base64
 local fs = require("@std/fs")
-local segmenter = require("@src")
-local wordData = require("@src/generated/word-data")
+local segmenter = require("@unicode-segmentation")
+local wordData = require("@unicode-segmentation/generated/word-data")
 
 local BYTES_PER_RANGE = 8
 local CODEPOINT_MASK = 0x1FFFFF

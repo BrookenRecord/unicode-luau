@@ -127,7 +127,7 @@ local function runCase(label: string, options: { mode: "exhaustive" | "sweep", m
 	local luauPath = pathString(path.join(tempDir, `luau-{label}.txt`))
 	local diffPath = pathString(path.join(tempDir, `diff-{label}.txt`))
 
-	local manifestPath = pathString(path.join(rootPath, "tools", "word-fuzz-rust", "Cargo.toml"))
+	local manifestPath = pathString(path.join(rootPath, "fuzz", "word-rust", "Cargo.toml"))
 
 	runStep(`generate-{label}`, function()
 		local handle = fs.open(casesPath, "w+")

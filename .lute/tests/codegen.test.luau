@@ -1,12 +1,14 @@
 local fs = require("@std/fs")
 local test = require("@std/test")
 
-local base64 = require("@src/base64")
-local core = require("@src/core")
+local unicodeCore = require("@unicode-core")
 
-local parseProperties = require("../.lute/lib/parse-properties").parseProperties
-local parseTests = require("../.lute/lib/parse-tests").parseTestData
-local emitModule = require("../.lute/lib/emit-module")
+local base64 = unicodeCore.base64
+local core = unicodeCore.rangeTable
+
+local parseProperties = require("../lib/parse-properties").parseProperties
+local parseTests = require("../lib/parse-tests").parseTestData
+local emitModule = require("../lib/emit-module")
 
 local function readUnicodeFile(relativePath: string): string
 	local path = "unicode-data/" .. relativePath
