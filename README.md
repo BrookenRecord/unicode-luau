@@ -22,13 +22,15 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 | [unicode-bidi](packages/bidi/README.md) | `brookenrecord/unicode-bidi` | Embedding levels and visual order of right-to-left and mixed text ([UAX #9](https://www.unicode.org/reports/tr9/)) |
 | [unicode-normalization](packages/normalization/README.md) | `brookenrecord/unicode-normalization` | NFC, NFD, NFKC and NFKD ([UAX #15](https://www.unicode.org/reports/tr15/)) |
 | [unicode-casemap](packages/casemap/README.md) | `brookenrecord/unicode-casemap` | Full lowercase, uppercase and title case, and case folding for caseless matching |
+| [unicode-width](packages/width/README.md) | `brookenrecord/unicode-width` | Monospace display width: how many columns text takes in a terminal or code editor |
 | [unicode-properties](packages/properties/README.md) | `brookenrecord/unicode-properties` | General_Category, East_Asian_Width, Script, Script_Extensions and the emoji properties |
 | [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
 - Spec compliant: every package is checked against the official Unicode test files. Segmentation is fuzzed against
   Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation), line breaking against
   [ICU4X](https://github.com/unicode-org/icu4x), bidi against Rust's [unicode-bidi](https://github.com/servo/unicode-bidi),
-  and normalization and case mapping against ICU4X.
+  normalization and case mapping against ICU4X, and width against Rust's
+  [unicode-width](https://github.com/unicode-rs/unicode-width).
 - Runs anywhere: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
 - No third-party dependencies: packages depend only on each other, and are small enough to review.
 - Small and fast: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime

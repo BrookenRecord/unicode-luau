@@ -11,6 +11,7 @@ return {
 			["unicode-bidi"] = "./packages/bidi/src",
 			["unicode-normalization"] = "./packages/normalization/src",
 			["unicode-casemap"] = "./packages/casemap/src",
+			["unicode-width"] = "./packages/width/src",
 		},
 	},
 	lute = {
