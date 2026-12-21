@@ -1,5 +1,5 @@
---- `lute run bench [text]`: times segmentation in three modes and prints a table. With an argument, only the cases whose
---- name contains it run.
+--- `lute run bench [text]`: times segmentation and line breaking in three modes and prints a table. With an argument,
+--- only the cases whose name contains it run.
 ---
 --- - interpreted: a copy of the packages with every `@native` attribute removed.
 --- - as written: the packages as they are, with `@native` on the functions that need it.
@@ -17,7 +17,7 @@ const system = require("@std/system")
 --- How many processes time each mode. They differ more from each other than the samples in one process do.
 const ROUNDS = 7
 
-const BENCHES = { "packages/segmentation/benches/segment.luau" }
+const BENCHES = { "packages/segmentation/benches/segment.luau", "packages/linebreak/benches/linebreak.luau" }
 
 type Transform = (source: string) -> string
 
@@ -98,13 +98,13 @@ const function bench(modes: { Mode }, filter: string?)
 	end
 
 	print(`\nMilliseconds for about 16 KB of text: median (lowest-highest) of {ROUNDS} processes\n`)
-	local header = string.format("%-32s", "")
+	local header = string.format("%-44s", "")
 	for _, mode in modes do
 		header ..= string.format(" %-24s", `   {mode.label}`)
 	end
 	print(header)
 	for _, name in names do
-		local line = string.format("%-32s", name)
+		local line = string.format("%-44s", name)
 		for _, mode in modes do
 			line ..= string.format(" %-24s", summarize(mode.times[name]))
 		end

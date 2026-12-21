@@ -1,0 +1,11 @@
+[package]
+name = "line-fuzz-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+# 2.3 is the last release whose data is Unicode 17.0, the version this repository pins. Its `new_17_*`
+# constructors, behind `unstable`, implement UAX #14 for Unicode 17.0.
+icu_segmenter = { version = "=2.3.0", features = ["unstable"] }
+icu_properties = "=2.3.0"

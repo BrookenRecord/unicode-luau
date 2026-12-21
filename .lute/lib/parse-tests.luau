@@ -15,7 +15,8 @@ const function parseTokens(data: string): { { input: string, expected: { string 
 	const cases = {}
 
 	for rawLine in data:gmatch("[^\n]+") do
-		if not rawLine:match("^÷") then
+		-- Grapheme, word and sentence cases start with ÷; line break cases start with × (LB2: sot ×).
+		if not (rawLine:match("^÷") or rawLine:match("^×")) then
 			continue
 		end
 
@@ -28,16 +29,13 @@ const function parseTokens(data: string): { { input: string, expected: { string 
 
 		const segments: { { number } } = {}
 		local current: { number } = {}
-		local started = false
 		local skipCase = false
 
 		for token in line:gmatch("%S+") do
 			if token == "÷" then
-				if started and #current > 0 then
+				if #current > 0 then
 					table.insert(segments, current)
 					current = {}
-				else
-					started = true
 				end
 			elseif token == "×" then
 				continue

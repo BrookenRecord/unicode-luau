@@ -8,6 +8,7 @@ const process = require("@std/process")
 const config = require("./lib/config")
 const rangeTable = require("@unicode-core").rangeTable
 const emitModule = require("./lib/emit-module")
+const generateLinebreak = require("./lib/generate-linebreak")
 const generateProperties = require("./lib/generate-properties")
 const parseProperties = require("./lib/parse-properties").parseProperties
 const parseTests = require("./lib/parse-tests").parseTestData
@@ -26,6 +27,8 @@ end
 const SEGMENTATION_GENERATED = file("packages", "segmentation", "src", "generated")
 const SEGMENTATION_TESTS = file("packages", "segmentation", "tests")
 const PROPERTIES_GENERATED = file("packages", "properties", "src", "generated")
+const LINEBREAK_GENERATED = file("packages", "linebreak", "src", "generated")
+const LINEBREAK_TESTS = file("packages", "linebreak", "tests")
 
 const SURROGATE_START = 0xD800
 const SURROGATE_END = 0xDFFF
@@ -377,9 +380,13 @@ const function main()
 	ensureDirectory(PROPERTIES_GENERATED)
 	generateProperties.generate(readUnicodeFile, PROPERTIES_GENERATED)
 
+	ensureDirectory(LINEBREAK_GENERATED)
+	ensureDirectory(LINEBREAK_TESTS)
+	const linebreakPaths = generateLinebreak.generate(readUnicodeFile, LINEBREAK_GENERATED, LINEBREAK_TESTS)
+
 	-- Committed files are formatted, so format the output too: a run on unchanged data then changes nothing.
 	const formatted = process.run(
-		{ "stylua", SEGMENTATION_GENERATED, testDataPath, PROPERTIES_GENERATED },
+		{ "stylua", SEGMENTATION_GENERATED, testDataPath, PROPERTIES_GENERATED, table.unpack(linebreakPaths) },
 		{ stdio = "inherit" }
 	)
 	if not formatted.ok then

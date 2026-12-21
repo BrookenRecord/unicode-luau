@@ -18,11 +18,13 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 | Package | Wally | What it does |
 | --- | --- | --- |
 | [unicode-segmentation](packages/segmentation/README.md) | `brookenrecord/unicode-segmentation` | Grapheme cluster, word and sentence boundaries ([UAX #29](https://www.unicode.org/reports/tr29/)) |
+| [unicode-linebreak](packages/linebreak/README.md) | `brookenrecord/unicode-linebreak` | Line break opportunities ([UAX #14](https://www.unicode.org/reports/tr14/)) |
 | [unicode-properties](packages/properties/README.md) | `brookenrecord/unicode-properties` | General_Category, East_Asian_Width, Script, Script_Extensions and the emoji properties |
 | [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
-- Spec compliant: every package is checked against the official Unicode test files, and segmentation is fuzzed
-  against Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation).
+- Spec compliant: every package is checked against the official Unicode test files. Segmentation is fuzzed against
+  Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation), and line breaking against
+  [ICU4X](https://github.com/unicode-org/icu4x).
 - Runs anywhere: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
 - No third-party dependencies: packages depend only on each other, and are small enough to review.
 - Small and fast: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime

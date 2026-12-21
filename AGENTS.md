@@ -29,8 +29,9 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run format` | Formats the repository in place |
 | `lute run generate` | Rewrites every package's `src/generated/` and test data from `unicode-data/` |
 | `lute run fetch-data` | Downloads the Unicode files that `.lute/lib/config.luau` lists into `unicode-data/` |
-| `lute run bench [text]` | Times segmentation interpreted, as written and all native, or only the cases whose name contains the text |
-| `lute run fuzz exhaustive 3` | Compares word boundaries with Rust's `unicode-segmentation`. Needs `cargo` |
+| `lute run bench [text]` | Times segmentation and line breaking interpreted, as written and all native, or only the cases whose name contains the text |
+| `lute run fuzz word exhaustive 3` | Compares word boundaries with Rust's `unicode-segmentation`. Needs `cargo` |
+| `lute run fuzz line exhaustive 3` | Checks ICU4X against `LineBreakTest.txt`, then compares line breaks with it. Needs `cargo` |
 | `lute run build` | Builds each package into `build/<name>/` for Wally and Rojo |
 | `lute run smoke` | Builds `build/smoke/smoke.rbxl`, which installs the packages the way Wally does and runs smoke cases |
 
@@ -51,14 +52,14 @@ lute check packages/core/src/rangeTable.luau
 | --- | --- |
 | `packages/<name>/` | One package: `pkg.luau`, `README.md`, `src/` (its code; `src/init.luau` is the public API), `tests/` |
 | `packages/*/src/generated/` | Unicode data, written by `lute run generate`. Never edit it |
-| `packages/segmentation/benches/` | What `lute run bench` runs |
+| `packages/*/benches/` | What `lute run bench` runs |
 | `unicode-data/` | The Unicode files for the version in `.lute/lib/config.luau` |
 | `.lute/*.luau` | The commands above. `.lute/lib/command.luau` lists the paths they cover |
 | `.lute/lib/` | Parsers, emitters and the package list shared by the commands |
 | `.lute/lints/` | Custom lint rules, applied to `packages/*/src/` only |
 | `.lute/smoke/cases.luau` | Smoke cases, run in Roblox by `lute run smoke` and in Lute by `lute run test` |
 | `.lute/tests/` | Tests of the commands themselves |
-| `fuzz/word-rust/` | The Rust program that `lute run fuzz` compares against |
+| `fuzz/word-rust/`, `fuzz/line-rust/` | The Rust programs that `lute run fuzz word` and `lute run fuzz line` compare against |
 | `.config.luau` | Luau language mode, lint rules and the aliases between packages |
 
 ## Packages
@@ -177,9 +178,9 @@ Test behaviour through the public API where possible. A bug fix starts with a te
 
 ## Benchmarks
 
-`lute run bench` times segmentation in new processes, in three modes: interpreted, as written, and with every module
-native. Times vary, so `lute run test` and CI do not run it.
+`lute run bench` times segmentation and line breaking in new processes, in three modes: interpreted, as written, and
+with every module native. Times vary, so `lute run test` and CI do not run it.
 
-To find out whether a change makes segmentation faster, keep a copy of the repository without the change and one more,
+To find out whether a change makes a package faster, keep a copy of the repository without the change and one more,
 identical copy, run the benchmark in all of them in turns with nothing else running, and compare medians. The
 difference between the two identical copies is noise. Put results in the pull request, not in docs or comments.

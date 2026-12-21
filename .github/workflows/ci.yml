@@ -63,6 +63,11 @@ jobs:
       - uses: CompeyDev/setup-rokit@v0.2.2
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: fuzz/word-rust
+          workspaces: |
+            fuzz/word-rust
+            fuzz/line-rust
       - name: Fuzz word boundaries
-        run: lute run fuzz exhaustive 3
+        run: lute run fuzz word exhaustive 3
+      - name: Fuzz line breaks
+        if: success() || failure()
+        run: lute run fuzz line exhaustive 3
