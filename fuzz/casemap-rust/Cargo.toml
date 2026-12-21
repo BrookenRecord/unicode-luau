@@ -1,0 +1,13 @@
+[package]
+name = "casemap-fuzz-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+# 2.3 is the last release whose data is Unicode 17.0, the version this repository pins.
+icu_casemap = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
+icu_casemap_data = "=2.3.0"
+icu_locale_core = "2"
+icu_properties = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
+unicode-segmentation = "=1.13.2"

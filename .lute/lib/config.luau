@@ -30,6 +30,8 @@ return {
 		"UnicodeData.txt",
 		"DerivedNormalizationProps.txt",
 		"NormalizationTest.txt",
+		"SpecialCasing.txt",
+		"CaseFolding.txt",
 	},
 
 	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
@@ -44,5 +46,6 @@ return {
 		{ directory = "linebreak", name = "unicode-linebreak" },
 		{ directory = "bidi", name = "unicode-bidi" },
 		{ directory = "normalization", name = "unicode-normalization" },
+		{ directory = "casemap", name = "unicode-casemap" },
 	},
 }

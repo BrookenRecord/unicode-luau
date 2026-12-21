@@ -5,6 +5,7 @@
 --- Returns a description of each failure; an empty list means that every case passed.
 
 const bidi = require("@unicode-bidi")
+const casemap = require("@unicode-casemap")
 const core = require("@unicode-core")
 const linebreak = require("@unicode-linebreak")
 const normalization = require("@unicode-normalization")
@@ -75,6 +76,15 @@ return function(): { string }
 	check("normalization: NFKC", normalization.nfkc("\u{FB01}\u{2460}"), "fi1")
 	check("normalization: quick check", normalization.quickCheck("e\u{301}", "NFC"), "maybe")
 	check("normalization: combining class", normalization.canonicalCombiningClass(0x301), 230)
+
+	check("casemap: upper", casemap.upper("stra\u{DF}e"), "STRASSE")
+	check(
+		"casemap: final sigma",
+		casemap.lower("\u{39F}\u{394}\u{3A5}\u{3A3}\u{3A3}\u{395}\u{3A5}\u{3A3}"),
+		"\u{3BF}\u{3B4}\u{3C5}\u{3C3}\u{3C3}\u{3B5}\u{3C5}\u{3C2}"
+	)
+	check("casemap: title", casemap.title("hello \u{1C6}emal"), "Hello \u{1C5}emal")
+	check("casemap: fold", casemap.equalsFolded("STRASSE", "stra\u{DF}e"), true)
 
 	if count == 0 then
 		table.insert(failures, "no case ran")

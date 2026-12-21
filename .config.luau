@@ -10,6 +10,7 @@ return {
 			["unicode-linebreak"] = "./packages/linebreak/src",
 			["unicode-bidi"] = "./packages/bidi/src",
 			["unicode-normalization"] = "./packages/normalization/src",
+			["unicode-casemap"] = "./packages/casemap/src",
 		},
 	},
 	lute = {

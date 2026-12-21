@@ -9,6 +9,7 @@ const config = require("./lib/config")
 const rangeTable = require("@unicode-core").rangeTable
 const emitModule = require("./lib/emit-module")
 const generateBidi = require("./lib/generate-bidi")
+const generateCasemap = require("./lib/generate-casemap")
 const generateLinebreak = require("./lib/generate-linebreak")
 const generateNormalization = require("./lib/generate-normalization")
 const generateProperties = require("./lib/generate-properties")
@@ -33,6 +34,7 @@ const LINEBREAK_GENERATED = file("packages", "linebreak", "src", "generated")
 const LINEBREAK_TESTS = file("packages", "linebreak", "tests")
 const BIDI_GENERATED = file("packages", "bidi", "src", "generated")
 const NORMALIZATION_GENERATED = file("packages", "normalization", "src", "generated")
+const CASEMAP_GENERATED = file("packages", "casemap", "src", "generated")
 
 const SURROGATE_START = 0xD800
 const SURROGATE_END = 0xDFFF
@@ -394,11 +396,15 @@ const function main()
 	ensureDirectory(NORMALIZATION_GENERATED)
 	const normalizationPaths = generateNormalization.generate(readUnicodeFile, NORMALIZATION_GENERATED)
 
+	ensureDirectory(CASEMAP_GENERATED)
+	const casemapPaths = generateCasemap.generate(readUnicodeFile, CASEMAP_GENERATED)
+
 	-- Committed files are formatted, so format the output too: a run on unchanged data then changes nothing.
 	const formatArgs = { "stylua", SEGMENTATION_GENERATED, testDataPath, PROPERTIES_GENERATED }
 	table.move(linebreakPaths, 1, #linebreakPaths, #formatArgs + 1, formatArgs)
 	table.move(bidiPaths, 1, #bidiPaths, #formatArgs + 1, formatArgs)
 	table.move(normalizationPaths, 1, #normalizationPaths, #formatArgs + 1, formatArgs)
+	table.move(casemapPaths, 1, #casemapPaths, #formatArgs + 1, formatArgs)
 	const formatted = process.run(formatArgs, { stdio = "inherit" })
 	if not formatted.ok then
 		error("stylua failed on the generated files")
