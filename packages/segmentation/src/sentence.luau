@@ -1,45 +1,45 @@
 --!optimize 2
 
-local core = require("./core")
-local sentenceData = require("./generated/sentence-data")
-local types = require("./types")
+const core = require("./core")
+const sentenceData = require("./generated/sentence-data")
+const types = require("./types")
 
 type Segment = types.SentenceSegment
 
-local categories = sentenceData.categories
+const categories = sentenceData.categories
 
-local SC_ATERM = categories.ATerm
-local SC_CR = categories.CR
-local SC_CLOSE = categories.Close
-local SC_EXTEND = categories.Extend
-local SC_FORMAT = categories.Format
-local SC_LF = categories.LF
-local SC_LOWER = categories.Lower
-local SC_NUMERIC = categories.Numeric
-local SC_OLETTER = categories.OLetter
-local SC_SCONTINUE = categories.SContinue
-local SC_STERM = categories.STerm
-local SC_SEP = categories.Sep
-local SC_SP = categories.Sp
-local SC_UPPER = categories.Upper
+const SC_ATERM = categories.ATerm
+const SC_CR = categories.CR
+const SC_CLOSE = categories.Close
+const SC_EXTEND = categories.Extend
+const SC_FORMAT = categories.Format
+const SC_LF = categories.LF
+const SC_LOWER = categories.Lower
+const SC_NUMERIC = categories.Numeric
+const SC_OLETTER = categories.OLetter
+const SC_SCONTINUE = categories.SContinue
+const SC_STERM = categories.STerm
+const SC_SEP = categories.Sep
+const SC_SP = categories.Sp
+const SC_UPPER = categories.Upper
 
-local STATE_SOT = 0
-local STATE_EOT = 1
-local STATE_OTHER = 2
-local STATE_CR = 3
-local STATE_LF = 4
-local STATE_SEP = 5
-local STATE_ATERM = 6
-local STATE_UPPERLOWER = 7
-local STATE_CLOSEPLUS = 8
-local STATE_SPPLUS = 9
-local STATE_STERM = 10
+const STATE_SOT = 0
+const STATE_EOT = 1
+const STATE_OTHER = 2
+const STATE_CR = 3
+const STATE_LF = 4
+const STATE_SEP = 5
+const STATE_ATERM = 6
+const STATE_UPPERLOWER = 7
+const STATE_CLOSEPLUS = 8
+const STATE_SPPLUS = 9
+const STATE_STERM = 10
 
 type State = { number }
 
 @native
-local function nextByteIndex(input: string, index: number): number
-	local nextIndex = utf8.offset(input, 2, index)
+const function nextByteIndex(input: string, index: number): number
+	const nextIndex = utf8.offset(input, 2, index)
 	if nextIndex == nil then
 		return #input + 1
 	end
@@ -47,7 +47,7 @@ local function nextByteIndex(input: string, index: number): number
 end
 
 @native
-local function stateNext(state: State, category: number): State
+const function stateNext(state: State, category: number): State
 	if state[4] == STATE_CLOSEPLUS and category == SC_CLOSE then
 		return state
 	end
@@ -84,22 +84,22 @@ local function stateNext(state: State, category: number): State
 end
 
 @native
-local function stateEnd(state: State): State
+const function stateEnd(state: State): State
 	return { state[2], state[3], state[4], STATE_EOT }
 end
 
 @native
-local function stateMatch1(state: State, part: number): boolean
+const function stateMatch1(state: State, part: number): boolean
 	return state[4] == part
 end
 
 @native
-local function stateMatch2(state: State, part1: number, part2: number): boolean
+const function stateMatch2(state: State, part1: number, part2: number): boolean
 	return state[3] == part1 and state[4] == part2
 end
 
 @native
-local function matchSB8(state: State, ahead: string): boolean
+const function matchSB8(state: State, ahead: string): boolean
 	local index = state[4] == STATE_SPPLUS and 3 or 4
 	if state[index] == STATE_CLOSEPLUS then
 		index -= 1
@@ -110,7 +110,7 @@ local function matchSB8(state: State, ahead: string): boolean
 	end
 
 	for _, codepoint in utf8.codes(ahead) do
-		local nextCat = core.lookupSentenceCategory(codepoint)
+		const nextCat = core.lookupSentenceCategory(codepoint)
 		if nextCat == SC_LOWER then
 			return true
 		end
@@ -132,7 +132,7 @@ local function matchSB8(state: State, ahead: string): boolean
 end
 
 @native
-local function matchSB8a(state: State): boolean
+const function matchSB8a(state: State): boolean
 	local index = state[4] == STATE_SPPLUS and 3 or 4
 	if state[index] == STATE_CLOSEPLUS then
 		index -= 1
@@ -142,13 +142,13 @@ local function matchSB8a(state: State): boolean
 end
 
 @native
-local function matchSB9(state: State): boolean
-	local index = state[4] == STATE_CLOSEPLUS and 3 or 4
+const function matchSB9(state: State): boolean
+	const index = state[4] == STATE_CLOSEPLUS and 3 or 4
 	return state[index] == STATE_STERM or state[index] == STATE_ATERM
 end
 
 @native
-local function matchSB11(state: State): boolean
+const function matchSB11(state: State): boolean
 	local index: number
 	if state[4] == STATE_SEP or state[4] == STATE_CR or state[4] == STATE_LF then
 		index = 3
@@ -169,19 +169,19 @@ end
 
 --- Segments text into sentence boundary segments with byte offsets.
 @native
-local function segment(input: string): { Segment }
+const function segment(input: string): { Segment }
 	if input == "" then
 		return {}
 	end
 
-	local breaks = {}
+	const breaks = {}
 	local state: State = { STATE_SOT, STATE_SOT, STATE_SOT, STATE_SOT }
 	local lastByte = 1
 
 	for byteIndex, codepoint in utf8.codes(input) do
-		local positionBefore = byteIndex
-		local stateBefore = state
-		local category = core.lookupSentenceCategory(codepoint)
+		const positionBefore = byteIndex
+		const stateBefore = state
+		const category = core.lookupSentenceCategory(codepoint)
 
 		state = stateNext(state, category)
 
@@ -285,10 +285,10 @@ local function segment(input: string): { Segment }
 		return {}
 	end
 
-	local segments = table.create(#breaks - 1)
+	const segments = table.create<<Segment>>(#breaks - 1)
 	for index = 1, #breaks - 1 do
-		local startIndex = breaks[index]
-		local endIndex = breaks[index + 1] - 1
+		const startIndex = breaks[index]
+		const endIndex = breaks[index + 1] - 1
 		segments[index] = {
 			segment = string.sub(input, startIndex, endIndex),
 			index = startIndex,
@@ -299,9 +299,9 @@ local function segment(input: string): { Segment }
 end
 
 --- Splits text into sentence boundary strings.
-local function split(input: string): { string }
-	local segments = segment(input)
-	local output = table.create(#segments)
+const function split(input: string): { string }
+	const segments = segment(input)
+	const output = table.create<<string>>(#segments)
 
 	for index, entry in segments do
 		output[index] = entry.segment
@@ -311,13 +311,13 @@ local function split(input: string): { string }
 end
 
 --- Counts the number of sentence boundary segments.
-local function count(input: string): number
-	local segments = segment(input)
+const function count(input: string): number
+	const segments = segment(input)
 	return #segments
 end
 
-return {
+return table.freeze({
 	sentenceSegments = segment,
 	splitSentences = split,
 	countSentences = count,
-}
+})

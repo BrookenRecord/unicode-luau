@@ -1,84 +1,84 @@
 --!optimize 2
 
-local core = require("./core")
-local emojiData = require("./generated/emoji-data")
-local types = require("./types")
-local wordData = require("./generated/word-data")
+const core = require("./core")
+const emojiData = require("./generated/emoji-data")
+const types = require("./types")
+const wordData = require("./generated/word-data")
 
 type WordSegment = types.WordSegment
 
-local lookupCategoryWithAscii = core.lookupCategoryWithAscii
+const lookupCategoryWithAscii = core.lookupCategoryWithAscii
 
-local categories = wordData.categories
-local WC_ANY = categories.Any
-local WC_ALETTER = categories.ALetter
-local WC_CR = categories.CR
-local WC_DOUBLE_QUOTE = categories.Double_Quote
-local WC_EXTEND = categories.Extend
-local WC_EXTENDNUMLET = categories.ExtendNumLet
-local WC_FORMAT = categories.Format
-local WC_HEBREW_LETTER = categories.Hebrew_Letter
-local WC_KATAKANA = categories.Katakana
-local WC_LF = categories.LF
-local WC_MIDLETTER = categories.MidLetter
-local WC_MIDNUM = categories.MidNum
-local WC_MIDNUMLET = categories.MidNumLet
-local WC_NEWLINE = categories.Newline
-local WC_NUMERIC = categories.Numeric
-local WC_REGIONAL_INDICATOR = categories.Regional_Indicator
-local WC_SINGLE_QUOTE = categories.Single_Quote
-local WC_WSEGSPACE = categories.WSegSpace
-local WC_ZWJ = categories.ZWJ
+const categories = wordData.categories
+const WC_ANY = categories.Any
+const WC_ALETTER = categories.ALetter
+const WC_CR = categories.CR
+const WC_DOUBLE_QUOTE = categories.Double_Quote
+const WC_EXTEND = categories.Extend
+const WC_EXTENDNUMLET = categories.ExtendNumLet
+const WC_FORMAT = categories.Format
+const WC_HEBREW_LETTER = categories.Hebrew_Letter
+const WC_KATAKANA = categories.Katakana
+const WC_LF = categories.LF
+const WC_MIDLETTER = categories.MidLetter
+const WC_MIDNUM = categories.MidNum
+const WC_MIDNUMLET = categories.MidNumLet
+const WC_NEWLINE = categories.Newline
+const WC_NUMERIC = categories.Numeric
+const WC_REGIONAL_INDICATOR = categories.Regional_Indicator
+const WC_SINGLE_QUOTE = categories.Single_Quote
+const WC_WSEGSPACE = categories.WSegSpace
+const WC_ZWJ = categories.ZWJ
 
-local EMOJI_ASCII = emojiData.asciiData
-local EMOJI_RANGES = emojiData.rangeData
-local EMOJI_EXTENDED = emojiData.categories.Extended_Pictographic
+const EMOJI_ASCII = emojiData.asciiData
+const EMOJI_RANGES = emojiData.rangeData
+const EMOJI_EXTENDED = emojiData.categories.Extended_Pictographic
 
-local STATE_START = 0
-local STATE_LETTER = 1
-local STATE_HLETTER = 2
-local STATE_NUMERIC = 3
-local STATE_KATAKANA = 4
-local STATE_EXTENDNUMLET = 5
-local STATE_REGIONAL_HALF = 6
-local STATE_REGIONAL_FULL = 7
-local STATE_FORMAT = 8
-local STATE_ZWJ = 9
-local STATE_EMOJI = 10
-local STATE_WSEGSPACE = 11
+const STATE_START = 0
+const STATE_LETTER = 1
+const STATE_HLETTER = 2
+const STATE_NUMERIC = 3
+const STATE_KATAKANA = 4
+const STATE_EXTENDNUMLET = 5
+const STATE_REGIONAL_HALF = 6
+const STATE_REGIONAL_FULL = 7
+const STATE_FORMAT = 8
+const STATE_ZWJ = 9
+const STATE_EMOJI = 10
+const STATE_WSEGSPACE = 11
 
-local FORMAT_ACCEPT_NONE = 0
-local FORMAT_REQUIRE_LETTER = 1
-local FORMAT_REQUIRE_HLETTER = 2
-local FORMAT_ACCEPT_QLETTER = 3
-local FORMAT_REQUIRE_NUMERIC = 4
+const FORMAT_ACCEPT_NONE = 0
+const FORMAT_REQUIRE_LETTER = 1
+const FORMAT_REQUIRE_HLETTER = 2
+const FORMAT_ACCEPT_QLETTER = 3
+const FORMAT_REQUIRE_NUMERIC = 4
 
-local function isAscii(input: string): boolean
+const function isAscii(input: string): boolean
 	return input:find("[\128-\255]") == nil
 end
 
 @native
-local function isAsciiDigit(byte: number): boolean
+const function isAsciiDigit(byte: number): boolean
 	return byte >= 0x30 and byte <= 0x39
 end
 
 @native
-local function isAsciiAlpha(byte: number): boolean
+const function isAsciiAlpha(byte: number): boolean
 	return (byte >= 0x41 and byte <= 0x5A) or (byte >= 0x61 and byte <= 0x7A)
 end
 
 @native
-local function isAsciiAlnum(byte: number): boolean
+const function isAsciiAlnum(byte: number): boolean
 	return isAsciiDigit(byte) or isAsciiAlpha(byte)
 end
 
 @native
-local function isAsciiCore(byte: number): boolean
+const function isAsciiCore(byte: number): boolean
 	return isAsciiAlnum(byte) or byte == 0x5F
 end
 
 @native
-local function isAsciiInfix(byte: number, prev: number, next: number): boolean
+const function isAsciiInfix(byte: number, prev: number, next: number): boolean
 	if (byte == 0x2E or byte == 0x2C or byte == 0x3B or byte == 0x27) and isAsciiDigit(prev) and isAsciiDigit(next) then
 		return true
 	end
@@ -89,8 +89,8 @@ local function isAsciiInfix(byte: number, prev: number, next: number): boolean
 end
 
 @native
-local function nextByteIndex(input: string, index: number): number
-	local nextIndex = utf8.offset(input, 2, index)
+const function nextByteIndex(input: string, index: number): number
+	const nextIndex = utf8.offset(input, 2, index)
 	if nextIndex == nil then
 		return #input + 1
 	end
@@ -98,29 +98,29 @@ local function nextByteIndex(input: string, index: number): number
 end
 
 @native
-local function peekCategory(input: string, index: number): number?
+const function peekCategory(input: string, index: number): number?
 	if index > #input then
 		return nil
 	end
-	local codepoint = utf8.codepoint(input, index)
+	const codepoint = utf8.codepoint(input, index)
 	return core.lookupWordCategory(codepoint)
 end
 
 @native
-local function isExtendedPictographic(codepoint: number): boolean
+const function isExtendedPictographic(codepoint: number): boolean
 	return lookupCategoryWithAscii(EMOJI_ASCII, EMOJI_RANGES, codepoint) == EMOJI_EXTENDED
 end
 
 @native
-local function segmentAscii(input: string): { WordSegment }
-	local segments = {}
-	local length = #input
+const function segmentAscii(input: string): { WordSegment }
+	const segments = {}
+	const length = #input
 	local index = 1
 
 	while index <= length do
-		local byte = string.byte(input, index)
+		const byte = string.byte(input, index)
 		if byte == 0x20 then
-			local start = index
+			const start = index
 			repeat
 				index += 1
 			until index > length or string.byte(input, index) ~= 0x20
@@ -131,12 +131,12 @@ local function segmentAscii(input: string): { WordSegment }
 				isWordLike = false,
 			})
 		elseif isAsciiCore(byte) then
-			local start = index
+			const start = index
 			local wordLike = isAsciiAlnum(byte)
 			local i = index + 1
 
 			while i <= length do
-				local current = string.byte(input, i)
+				const current = string.byte(input, i)
 				if isAsciiCore(current) then
 					if isAsciiAlnum(current) then
 						wordLike = true
@@ -179,17 +179,17 @@ end
 
 --- Segments text into word boundaries using the Unicode path (test-only).
 @native
-local function segmentUnicode(input: string): { WordSegment }
+const function segmentUnicode(input: string): { WordSegment }
 	if input == "" then
 		return {}
 	end
 
-	local segments = {}
-	local length = #input
+	const segments = {}
+	const length = #input
 	local index = 1
 
 	while index <= length do
-		local segmentStart = index
+		const segmentStart = index
 		local segmentWordLike = false
 		local state = STATE_START
 		local formatType = FORMAT_ACCEPT_NONE
@@ -202,12 +202,12 @@ local function segmentUnicode(input: string): { WordSegment }
 		local segmentDone = false
 
 		while index <= length do
-			local currIndex = index
-			local nextIndex = nextByteIndex(input, index)
-			local currLen = nextIndex - currIndex
-			local codepoint = utf8.codepoint(input, index)
-			local wordLike = core.isWordLikeCodepoint(codepoint)
-			local prevZwj = cat == WC_ZWJ
+			const currIndex = index
+			const nextIndex = nextByteIndex(input, index)
+			const currLen = nextIndex - currIndex
+			const codepoint = utf8.codepoint(input, index)
+			const wordLike = core.isWordLikeCodepoint(codepoint)
+			const prevZwj = cat == WC_ZWJ
 			cat = core.lookupWordCategory(codepoint)
 
 			local takeCurrent = true
@@ -229,7 +229,7 @@ local function segmentUnicode(input: string): { WordSegment }
 
 			if state == STATE_START then
 				if cat == WC_CR then
-					local nextCat = peekCategory(input, nextIndex)
+					const nextCat = peekCategory(input, nextIndex)
 					if nextCat == WC_LF then
 						idx = nextIndex
 					end
@@ -253,7 +253,7 @@ local function segmentUnicode(input: string): { WordSegment }
 				elseif cat == WC_WSEGSPACE then
 					state = STATE_WSEGSPACE
 				else
-					local peekCatValue = peekCategory(input, nextIndex)
+					const peekCatValue = peekCategory(input, nextIndex)
 					if peekCatValue == WC_FORMAT or peekCatValue == WC_EXTEND or peekCatValue == WC_ZWJ then
 						state = STATE_FORMAT
 						formatType = FORMAT_ACCEPT_NONE
@@ -433,7 +433,7 @@ local function segmentUnicode(input: string): { WordSegment }
 end
 
 --- Segments text into word boundaries with word-like metadata.
-local function segment(input: string): { WordSegment }
+const function segment(input: string): { WordSegment }
 	if input == "" then
 		return {}
 	end
@@ -444,9 +444,9 @@ local function segment(input: string): { WordSegment }
 end
 
 --- Splits text into word boundary segments.
-local function split(input: string): { string }
-	local segments = segment(input)
-	local output = table.create(#segments)
+const function split(input: string): { string }
+	const segments = segment(input)
+	const output = table.create<<string>>(#segments)
 
 	for idx, entry in segments do
 		output[idx] = entry.segment
@@ -456,13 +456,13 @@ local function split(input: string): { string }
 end
 
 --- Counts the number of word boundary segments in text.
-local function count(input: string): number
+const function count(input: string): number
 	return #segment(input)
 end
 
-return {
+return table.freeze({
 	wordSegments = segment,
 	wordSegmentsUnicode = segmentUnicode,
 	splitWords = split,
 	countWords = count,
-}
+})

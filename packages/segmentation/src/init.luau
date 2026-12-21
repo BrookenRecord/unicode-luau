@@ -1,17 +1,17 @@
-local core = require("@self/core")
-local grapheme = require("@self/grapheme")
-local graphemeData = require("@self/generated/grapheme-data")
-local sentence = require("@self/sentence")
-local sentenceData = require("@self/generated/sentence-data")
-local types = require("@self/types")
-local word = require("@self/word")
-local wordData = require("@self/generated/word-data")
+const core = require("@self/core")
+const grapheme = require("@self/grapheme")
+const graphemeData = require("@self/generated/grapheme-data")
+const sentence = require("@self/sentence")
+const sentenceData = require("@self/generated/sentence-data")
+const types = require("@self/types")
+const word = require("@self/word")
+const wordData = require("@self/generated/word-data")
 
 export type Segment = types.Segment
 export type WordSegment = types.WordSegment
 export type SentenceSegment = types.SentenceSegment
 
-local segmenter = {}
+const segmenter = {}
 
 --- Segments text into extended grapheme clusters.
 function segmenter.graphemes(input: string): { Segment }

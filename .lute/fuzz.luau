@@ -1,13 +1,13 @@
 -- Run with: lute run fuzz -- exhaustive 5
 
-local fs = require("@std/fs")
-local path = require("@std/path")
-local process = require("@std/process")
-local system = require("@std/system")
+const fs = require("@std/fs")
+const path = require("@std/path")
+const process = require("@std/process")
+const system = require("@std/system")
 
-local fuzz = require("./lib/fuzz-word")
+const fuzz = require("./lib/fuzz-word")
 
-local args = { ... }
+const args = { ... }
 if args[1] and (args[1] == "fuzz" or string.sub(args[1], -5) == ".luau") then
 	table.remove(args, 1)
 end
@@ -15,15 +15,15 @@ if args[1] == "--" then
 	table.remove(args, 1)
 end
 
-local mode = args[1]
+const mode = args[1]
 local maxLen = 5
 local runExhaustive = true
-local runSweep = true
+const runSweep = true
 
 if mode == "sweep" then
 	runExhaustive = false
 else
-	local parsed = tonumber(mode) or tonumber(args[2])
+	const parsed = tonumber(mode) or tonumber(args[2])
 	if parsed ~= nil then
 		maxLen = parsed
 	end
@@ -31,24 +31,23 @@ end
 
 math.randomseed(os.time())
 
-local function quote(value: string): string
+const function quote(value: string): string
 	return `"{string.gsub(value, '"', '\\"')}"`
 end
 
-local function formatDuration(seconds: number): string
+const function formatDuration(seconds: number): string
 	return string.format("%.2fs", seconds)
 end
 
-local function log(message: string)
+const function log(message: string)
 	print(message)
 end
 
-local function runStep(label: string, callback: () -> ())
+const function runStep(label: string, callback: () -> ())
 	log(`[fuzz] {label}`)
-	local start = os.clock()
-	local pcallAny: any = pcall
-	local ok, err = pcallAny(callback)
-	local elapsed = os.clock() - start
+	const start = os.clock()
+	const ok, err = pcall(callback)
+	const elapsed = os.clock() - start
 	if not ok then
 		log(`[fuzz] {label} failed after {formatDuration(elapsed)}`)
 		log(tostring(err))
@@ -57,11 +56,11 @@ local function runStep(label: string, callback: () -> ())
 	log(`[fuzz] {label} ok ({formatDuration(elapsed)})`)
 end
 
-local function runCommand(label: string, command: string, cwd: string)
+const function runCommand(label: string, command: string, cwd: string)
 	log(`[fuzz] {label}: {command}`)
-	local start = os.clock()
-	local result = process.system(command, { cwd = cwd })
-	local elapsed = os.clock() - start
+	const start = os.clock()
+	const result = process.system(command, { cwd = cwd })
+	const elapsed = os.clock() - start
 	if result.exitcode ~= 0 then
 		log(`[fuzz] {label} failed (exit {result.exitcode}) after {formatDuration(elapsed)}`)
 		if result.stdout ~= "" then
@@ -76,12 +75,12 @@ local function runCommand(label: string, command: string, cwd: string)
 	return result
 end
 
-local function runDiff(label: string, leftPath: string, rightPath: string, diffPath: string, cwd: string): boolean
-	local command = `diff -u {quote(leftPath)} {quote(rightPath)} > {quote(diffPath)}`
+const function runDiff(label: string, leftPath: string, rightPath: string, diffPath: string, cwd: string): boolean
+	const command = `diff -u {quote(leftPath)} {quote(rightPath)} > {quote(diffPath)}`
 	log(`[fuzz] {label}: {command}`)
-	local start = os.clock()
-	local result = process.system(command, { cwd = cwd })
-	local elapsed = os.clock() - start
+	const start = os.clock()
+	const result = process.system(command, { cwd = cwd })
+	const elapsed = os.clock() - start
 
 	if result.exitcode == 0 then
 		log(`[fuzz] {label} match ({formatDuration(elapsed)})`)
@@ -105,32 +104,32 @@ local function runDiff(label: string, leftPath: string, rightPath: string, diffP
 	return false
 end
 
-local rootPath = process.cwd()
-local root = path.format(rootPath)
+const rootPath = process.cwd()
+const root = path.format(rootPath)
 
-local runId = `{os.time()}-{math.random(1000, 9999)}`
-local tempDir = path.join(system.tmpdir(), `segmenter-word-fuzz-{runId}`)
+const runId = `{os.time()}-{math.random(1000, 9999)}`
+const tempDir = path.join(system.tmpdir(), `segmenter-word-fuzz-{runId}`)
 fs.createDirectory(tempDir, { makeParents = true })
 
-local function pathString(value: path.Path): string
+const function pathString(value: path.Path): string
 	return path.format(value)
 end
 
-local tempDirPath = pathString(tempDir)
+const tempDirPath = pathString(tempDir)
 log(`[fuzz] temp dir: {tempDirPath}`)
 log(`[fuzz] exhaustive sequences: {runExhaustive and "yes" or "no"} (maxLen={maxLen})`)
 log(`[fuzz] codepoint sweep: {runSweep and "yes" or "no"}`)
 
-local function runCase(label: string, options: { mode: "exhaustive" | "sweep", maxLen: number? })
-	local casesPath = pathString(path.join(tempDir, `cases-{label}.txt`))
-	local rustPath = pathString(path.join(tempDir, `rust-{label}.txt`))
-	local luauPath = pathString(path.join(tempDir, `luau-{label}.txt`))
-	local diffPath = pathString(path.join(tempDir, `diff-{label}.txt`))
+const function runCase(label: string, options: { mode: "exhaustive" | "sweep", maxLen: number? })
+	const casesPath = pathString(path.join(tempDir, `cases-{label}.txt`))
+	const rustPath = pathString(path.join(tempDir, `rust-{label}.txt`))
+	const luauPath = pathString(path.join(tempDir, `luau-{label}.txt`))
+	const diffPath = pathString(path.join(tempDir, `diff-{label}.txt`))
 
-	local manifestPath = pathString(path.join(rootPath, "fuzz", "word-rust", "Cargo.toml"))
+	const manifestPath = pathString(path.join(rootPath, "fuzz", "word-rust", "Cargo.toml"))
 
 	runStep(`generate-{label}`, function()
-		local handle = fs.open(casesPath, "w+")
+		const handle = fs.open(casesPath, "w+")
 		if options.mode == "exhaustive" then
 			fuzz.generate({ mode = "exhaustive", maxLen = options.maxLen }, function(line)
 				fs.write(handle, line .. "\n")
@@ -144,7 +143,7 @@ local function runCase(label: string, options: { mode: "exhaustive" | "sweep", m
 	end)
 	log(`[fuzz] {label} cases: {casesPath}`)
 
-	local rustCmd = `cargo run --manifest-path {quote(manifestPath)} < {quote(casesPath)} > {quote(rustPath)}`
+	const rustCmd = `cargo run --manifest-path {quote(manifestPath)} < {quote(casesPath)} > {quote(rustPath)}`
 	runCommand(`rust-{label}`, rustCmd, root)
 	log(`[fuzz] {label} rust output: {rustPath}`)
 

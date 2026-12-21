@@ -1,6 +1,6 @@
 --- Settings shared by the commands in `.lute/`. One Unicode version applies to every package.
 
-local UNICODE_VERSION = "17.0.0"
+const UNICODE_VERSION = "17.0.0"
 
 return {
 	UNICODE_VERSION = UNICODE_VERSION,

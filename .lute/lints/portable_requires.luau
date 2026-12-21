@@ -5,14 +5,14 @@
 --- aliases: neither Roblox nor Lute applies a package's own `.config` to its `init`, so `init` reaches other packages
 --- only through its child modules. `--!native` is rejected too: hot functions take the `@native` attribute instead.
 
-local fs = require("@std/fs")
-local path = require("@std/path")
-local query = require("@std/syntax/query")
-local syntax = require("@std/syntax")
+const fs = require("@std/fs")
+const path = require("@std/path")
+const query = require("@std/syntax/query")
+const syntax = require("@std/syntax")
 
-local packages = require("../lib/packages")
+const packages = require("../lib/packages")
 
-local NAME = "portable_requires"
+const NAME = "portable_requires"
 
 export type Violation = {
 	lintname: string,
@@ -28,34 +28,34 @@ type Context = {
 	isInit: boolean,
 }
 
-local function contextOf(sourcepath: path.Path?): Context
+const function contextOf(sourcepath: path.Path?): Context
 	if sourcepath == nil then
 		return { package = nil, isInit = false }
 	end
-	local text = string.gsub(path.format(sourcepath), "\\", "/")
-	local package = string.match(text, "packages/([^/]+)/src/")
-	local isInit = string.find(text, "packages/[^/]+/src/init%.luau$") ~= nil
+	const text = string.gsub(path.format(sourcepath), "\\", "/")
+	const package = string.match(text, "packages/([^/]+)/src/")
+	const isInit = string.find(text, "packages/[^/]+/src/init%.luau$") ~= nil
 	return { package = package, isInit = isInit }
 end
 
-local function isRelative(target: string): boolean
+const function isRelative(target: string): boolean
 	return string.find(target, "^%.%.?/") ~= nil or string.find(target, "^@self/") ~= nil
 end
 
 --- Returns what is wrong with a call to `require`, or nil when it is allowed.
-local function findProblem(call: syntax.CstExprCall, context: Context): string?
-	local argument = call.arguments[1]
+const function findProblem(call: syntax.CstExprCall, context: Context): string?
+	const argument = call.arguments[1]
 	if argument == nil or argument.kind ~= "expr" or argument.tag ~= "string" then
 		return "Pass `require` one string literal, so that every runtime and tool can resolve it."
 	end
-	local target = argument.value.text
+	const target = argument.value.text
 	if isRelative(target) then
 		return nil
 	end
 
-	local alias = string.match(target, "^@([%w%-]+)$")
-	local entry = if context.package then packages.byDirectory[context.package] else nil
-	if alias == nil or entry == nil or entry.manifest.package.dependencies[alias] == nil then
+	const alias = string.match(target, "^@([%w%-]+)$")
+	const entry = if context.package then packages.byDirectory[context.package] else nil
+	if alias == nil or entry == nil or entry.dependencies[alias] == nil then
 		return `"{target}" is not part of this package or one of its dependencies. Require "./", "../" and "@self/" `
 			.. 'paths, or a package that pkg.luau lists by its alias, such as "@unicode-core".'
 	end
@@ -66,12 +66,12 @@ local function findProblem(call: syntax.CstExprCall, context: Context): string?
 	return nil
 end
 
-local function lint(cst: syntax.CstStatBlock, sourcepath: path.Path?): { Violation }
-	local context = contextOf(sourcepath)
-	local violations: { Violation } = {}
+const function lint(cst: syntax.CstStatBlock, sourcepath: path.Path?): { Violation }
+	const context = contextOf(sourcepath)
+	const violations: { Violation } = {}
 
 	if sourcepath then
-		local source = fs.readFileToString(path.format(sourcepath))
+		const source = fs.readFileToString(path.format(sourcepath))
 		if string.find(source, "^%-%-!native") or string.find(source, "\n%-%-!native") then
 			table.insert(violations, {
 				lintname = NAME,
@@ -83,16 +83,16 @@ local function lint(cst: syntax.CstStatBlock, sourcepath: path.Path?): { Violati
 		end
 	end
 
-	local calls = query.findAllFromRoot(cst, function(node): syntax.CstExprCall?
+	const calls = query.findAllFromRoot(cst, function(node): syntax.CstExprCall?
 		return if node.kind == "expr" and node.tag == "call" then node else nil
 	end).nodes
 
 	for _, call in calls do
-		local func = call.func
+		const func = call.func
 		if func.tag ~= "global" or func.name.text ~= "require" then
 			continue
 		end
-		local message = findProblem(call, context)
+		const message = findProblem(call, context)
 		if message then
 			table.insert(violations, {
 				lintname = NAME,

@@ -1,34 +1,34 @@
 --!optimize 2
 
-local core = require("./core")
-local graphemeData = require("./generated/grapheme-data")
-local types = require("./types")
+const core = require("./core")
+const graphemeData = require("./generated/grapheme-data")
+const types = require("./types")
 
 type Segment = types.GraphemeSegment
 
-local categories = graphemeData.categories
-local GC_ANY = categories.Any
-local GC_CR = categories.CR
-local GC_CONTROL = categories.Control
-local GC_EXTEND = categories.Extend
-local GC_EXTENDED_PICTOGRAPHIC = categories.Extended_Pictographic
-local GC_L = categories.L
-local GC_LF = categories.LF
-local GC_LV = categories.LV
-local GC_LVT = categories.LVT
-local GC_PREPEND = categories.Prepend
-local GC_REGIONAL_INDICATOR = categories.Regional_Indicator
-local GC_SPACINGMARK = categories.SpacingMark
-local GC_T = categories.T
-local GC_V = categories.V
-local GC_ZWJ = categories.ZWJ
+const categories = graphemeData.categories
+const GC_ANY = categories.Any
+const GC_CR = categories.CR
+const GC_CONTROL = categories.Control
+const GC_EXTEND = categories.Extend
+const GC_EXTENDED_PICTOGRAPHIC = categories.Extended_Pictographic
+const GC_L = categories.L
+const GC_LF = categories.LF
+const GC_LV = categories.LV
+const GC_LVT = categories.LVT
+const GC_PREPEND = categories.Prepend
+const GC_REGIONAL_INDICATOR = categories.Regional_Indicator
+const GC_SPACINGMARK = categories.SpacingMark
+const GC_T = categories.T
+const GC_V = categories.V
+const GC_ZWJ = categories.ZWJ
 
-local INDIC_START = 0x0915
+const INDIC_START = 0x0915
 
 --- Segments text into extended grapheme clusters with byte offsets.
 @native
-local function segment(input: string): { Segment }
-	local segments = {}
+const function segment(input: string): { Segment }
+	const segments = {}
 	local segmentStart: number? = nil
 	local catBefore = GC_ANY
 	local risCount = 0
@@ -48,7 +48,7 @@ local function segment(input: string): { Segment }
 			continue
 		end
 
-		local catAfter = core.lookupGraphemeCategory(codepoint)
+		const catAfter = core.lookupGraphemeCategory(codepoint)
 		local boundary = true
 
 		-- GB3: CR × LF
@@ -151,9 +151,9 @@ local function segment(input: string): { Segment }
 end
 
 --- Splits text into grapheme cluster strings.
-local function split(input: string): { string }
-	local segments = segment(input)
-	local output = table.create(#segments)
+const function split(input: string): { string }
+	const segments = segment(input)
+	const output = table.create<<string>>(#segments)
 
 	for index, entry in segments do
 		output[index] = entry.segment
@@ -163,12 +163,12 @@ local function split(input: string): { string }
 end
 
 --- Counts the number of grapheme clusters in text.
-local function count(input: string): number
+const function count(input: string): number
 	return #segment(input)
 end
 
-return {
+return table.freeze({
 	graphemeSegments = segment,
 	splitGraphemes = split,
 	countGraphemes = count,
-}
+})
