@@ -1,4 +1,10 @@
-# unicode-core
+<div align="center">
+
+# 🌐 `unicode-core`
+
+**Compressed Unicode range tables, shared by the unicode-luau packages**
+
+</div>
 
 The shared pieces of the [unicode-luau](../../README.md) packages: compressed tables of Unicode code point ranges, and
 the code that packs, decodes and searches them. The other packages depend on it; you rarely need it directly.

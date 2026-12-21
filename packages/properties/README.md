@@ -1,10 +1,16 @@
-# unicode-properties
+<div align="center">
+
+# 🌐 `unicode-properties`
+
+**General_Category, Script, East_Asian_Width and emoji properties of every code point**
+
+</div>
 
 Unicode character properties of code points, from the Unicode Character Database: General_Category, East_Asian_Width,
 Script, Script_Extensions and the emoji properties. Part of [unicode-luau](../../README.md).
 
 Each property is a compressed table of code point ranges. A lookup is a binary search, with a direct table for ASCII,
-and allocates nothing.
+and it allocates nothing.
 
 ## Installation
 
@@ -40,7 +46,7 @@ properties.scriptExtensions(0x0660) -- { "Arabic", "Thaana", "Yezidi" }
 properties.isExtendedPictographic(0x1F600) -- true
 ```
 
-Every function takes a code point, a number. One outside `0..0x10FFFF` has each property's default value.
+Every function takes a code point as a number. A number outside `0..0x10FFFF` gets the property's default value.
 
 ### Properties
 

@@ -1,10 +1,14 @@
 <div align="center">
 
-# unicode-luau
+# 🌐 `unicode-luau`
 
 **Unicode algorithms in pure Luau, for Roblox, Lute and any other Luau runtime**
 
-[![CI](https://github.com/BrookenRecord/unicode-luau/actions/workflows/ci.yml/badge.svg)](https://github.com/BrookenRecord/unicode-luau/actions/workflows/ci.yml)
+</div>
+
+<div align="center">
+
+  [![CI](https://github.com/BrookenRecord/unicode-luau/actions/workflows/ci.yml/badge.svg)](https://github.com/BrookenRecord/unicode-luau/actions/workflows/ci.yml)
 
 </div>
 
@@ -17,13 +21,13 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 | [unicode-properties](packages/properties/README.md) | `brookenrecord/unicode-properties` | General_Category, East_Asian_Width, Script, Script_Extensions and the emoji properties |
 | [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
-- **Spec compliant**: every package is checked against the official Unicode test files, and segmentation is fuzzed
+- Spec compliant: every package is checked against the official Unicode test files, and segmentation is fuzzed
   against Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation).
-- **Runs anywhere**: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
-- **No third-party dependencies**: packages depend only on each other, and are small enough to review.
-- **Small and fast**: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime
+- Runs anywhere: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
+- No third-party dependencies: packages depend only on each other, and are small enough to review.
+- Small and fast: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime
   supports it.
-- **Modern Luau**: strict mode, the new type solver, and current syntax.
+- Modern Luau: strict mode, the new type solver, and current syntax.
 
 ## Quick start
 
