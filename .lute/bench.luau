@@ -1,4 +1,4 @@
---- `lute run bench [text]`: times segmentation and line breaking in three modes and prints a table. With an argument,
+--- `lute run bench [text]`: times segmentation, line breaking and bidi in three modes and prints a table. With an argument,
 --- only the cases whose name contains it run.
 ---
 --- - interpreted: a copy of the packages with every `@native` attribute removed.
@@ -17,7 +17,11 @@ const system = require("@std/system")
 --- How many processes time each mode. They differ more from each other than the samples in one process do.
 const ROUNDS = 7
 
-const BENCHES = { "packages/segmentation/benches/segment.luau", "packages/linebreak/benches/linebreak.luau" }
+const BENCHES = {
+	"packages/segmentation/benches/segment.luau",
+	"packages/linebreak/benches/linebreak.luau",
+	"packages/bidi/benches/bidi.luau",
+}
 
 type Transform = (source: string) -> string
 

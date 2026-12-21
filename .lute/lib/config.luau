@@ -22,6 +22,11 @@ return {
 		"Scripts.txt",
 		"ScriptExtensions.txt",
 		"PropertyValueAliases.txt",
+		"extracted/DerivedBidiClass.txt",
+		"BidiBrackets.txt",
+		"BidiMirroring.txt",
+		"BidiTest.txt",
+		"BidiCharacterTest.txt",
 	},
 
 	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
@@ -34,5 +39,6 @@ return {
 		{ directory = "properties", name = "unicode-properties" },
 		{ directory = "segmentation", name = "unicode-segmentation" },
 		{ directory = "linebreak", name = "unicode-linebreak" },
+		{ directory = "bidi", name = "unicode-bidi" },
 	},
 }

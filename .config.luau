@@ -8,6 +8,7 @@ return {
 			["unicode-properties"] = "./packages/properties/src",
 			["unicode-segmentation"] = "./packages/segmentation/src",
 			["unicode-linebreak"] = "./packages/linebreak/src",
+			["unicode-bidi"] = "./packages/bidi/src",
 		},
 	},
 	lute = {
