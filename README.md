@@ -14,6 +14,7 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 | Package | Wally | What it does |
 | --- | --- | --- |
 | [unicode-segmentation](packages/segmentation/README.md) | `brookenrecord/unicode-segmentation` | Grapheme cluster, word and sentence boundaries ([UAX #29](https://www.unicode.org/reports/tr29/)) |
+| [unicode-properties](packages/properties/README.md) | `brookenrecord/unicode-properties` | General_Category, East_Asian_Width, Script, Script_Extensions and the emoji properties |
 | [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
 - **Spec compliant**: every package is checked against the official Unicode test files, and segmentation is fuzzed

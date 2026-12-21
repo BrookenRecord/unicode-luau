@@ -5,6 +5,7 @@ return {
 		-- them with a `.config.luau` inside each package (see `.lute/build.luau`).
 		aliases = {
 			["unicode-core"] = "./packages/core/src",
+			["unicode-properties"] = "./packages/properties/src",
 			["unicode-segmentation"] = "./packages/segmentation/src",
 		},
 	},

@@ -20,6 +20,7 @@ export type Package = {
 -- `require` needs string literals, so each manifest is named here as well as in `config.PACKAGES`.
 const MANIFESTS: { [string]: unknown } = {
 	core = require("../../packages/core/pkg"),
+	properties = require("../../packages/properties/pkg"),
 	segmentation = require("../../packages/segmentation/pkg"),
 }
 

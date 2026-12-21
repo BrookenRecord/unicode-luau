@@ -5,6 +5,7 @@
 --- Returns a description of each failure; an empty list means that every case passed.
 
 const core = require("@unicode-core")
+const properties = require("@unicode-properties")
 const segmentation = require("@unicode-segmentation")
 
 return function(): { string }
@@ -24,6 +25,13 @@ return function(): { string }
 	const packed = core.rangeTable.packRanges({ { from = 0x41, to = 0x5A, category = 3 } })
 	check("core: range table finds a code point", core.rangeTable.lookupCategory(packed, 0x4D), 3)
 	check("core: range table misses a code point", core.rangeTable.lookupCategory(packed, 0x61), 0)
+
+	check("properties: general category", properties.generalCategory(0x0663), "Nd")
+	check("properties: east asian width", properties.eastAsianWidth(0x4E00), "W")
+	check("properties: script", properties.script(0x0627), "Arabic")
+	check("properties: script extensions", #properties.scriptExtensions(0x0660), 3)
+	check("properties: emoji", properties.isExtendedPictographic(0x1F600), true)
+	check("properties: unassigned", properties.generalCategory(0x10FFFF), "Cn")
 
 	check("segmentation: flags and a combining mark", segmentation.countGraphemes("\u{1F1EF}\u{1F1F5}e\u{301}"), 2)
 	check(
