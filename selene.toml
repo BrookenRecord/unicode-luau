@@ -1,6 +1,0 @@
-exclude = [ "Packages/**" ]
-std = "luau"
-
-[rules]
-# We don't need this rule because the Luau analyzer already checks for this.
-incorrect_standard_library_use = "allow"

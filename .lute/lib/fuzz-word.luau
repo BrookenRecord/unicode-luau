@@ -1,15 +1,15 @@
-local base64 = require("@src/base64")
-local fs = require("@std/fs")
-local segmenter = require("@src")
-local wordData = require("@src/generated/word-data")
+const base64 = require("@unicode-core").base64
+const fs = require("@std/fs")
+const segmenter = require("@unicode-segmentation")
+const wordData = require("@unicode-segmentation/generated/word-data")
 
-local BYTES_PER_RANGE = 8
-local CODEPOINT_MASK = 0x1FFFFF
-local CATEGORY_SHIFT = 21
+const BYTES_PER_RANGE = 8
+const CODEPOINT_MASK = 0x1FFFFF
+const CATEGORY_SHIFT = 21
 
-local MAX_CODEPOINT = 0x10FFFF
-local SURROGATE_START = 0xD800
-local SURROGATE_END = 0xDFFF
+const MAX_CODEPOINT = 0x10FFFF
+const SURROGATE_START = 0xD800
+const SURROGATE_END = 0xDFFF
 
 type ExhaustiveOptions = {
 	mode: "exhaustive",
@@ -29,7 +29,7 @@ type RandomOptions = {
 
 type GeneratorOptions = ExhaustiveOptions | SweepOptions | RandomOptions
 
-local function encodeLine(value: string): string
+const function encodeLine(value: string): string
 	if value == "" then
 		return "-"
 	end
@@ -37,16 +37,16 @@ local function encodeLine(value: string): string
 	return buffer.tostring(base64.encode(buffer.fromstring(value)))
 end
 
-local function decodeLine(value: string): string
+const function decodeLine(value: string): string
 	if value == "" or value == "-" then
 		return ""
 	end
 
-	local decoded = base64.decode(buffer.fromstring(value))
+	const decoded = base64.decode(buffer.fromstring(value))
 	return buffer.tostring(decoded)
 end
 
-local function fromCodepoints(codepoints: { number }): string
+const function fromCodepoints(codepoints: { number }): string
 	if #codepoints == 0 then
 		return ""
 	end
@@ -54,7 +54,7 @@ local function fromCodepoints(codepoints: { number }): string
 	return utf8.char(table.unpack(codepoints))
 end
 
-local function normalizeLine(line: string): string
+const function normalizeLine(line: string): string
 	if string.byte(line, -1) == 13 then
 		return string.sub(line, 1, -2)
 	end
@@ -62,13 +62,13 @@ local function normalizeLine(line: string): string
 	return line
 end
 
-local function forEachLine(text: string, callback: (string) -> ()): ()
+const function forEachLine(text: string, callback: (string) -> ()): ()
 	for line in text:gmatch("[^\n]+") do
 		callback(normalizeLine(line))
 	end
 end
 
-local corpus = {
+const corpus = {
 	"",
 	"a",
 	"0",
@@ -86,53 +86,53 @@ local corpus = {
 	fromCodepoints({ 0x0061, 0x200C, 0x0301 }),
 }
 
-local function emitValue(value: string, writeLine: (string) -> ())
+const function emitValue(value: string, writeLine: (string) -> ())
 	writeLine(encodeLine(value))
 end
 
-local function emitCorpus(writeLine: (string) -> ())
+const function emitCorpus(writeLine: (string) -> ())
 	for _, value in corpus do
 		emitValue(value, writeLine)
 	end
 end
 
-local function readRange(bufferData: buffer, index: number): (number, number, number)
-	local offset = (index - 1) * BYTES_PER_RANGE
-	local from = buffer.readu32(bufferData, offset)
-	local packed = buffer.readu32(bufferData, offset + 4)
-	local to = bit32.band(packed, CODEPOINT_MASK)
-	local category = bit32.rshift(packed, CATEGORY_SHIFT)
+const function readRange(bufferData: buffer, index: number): (number, number, number)
+	const offset = (index - 1) * BYTES_PER_RANGE
+	const from = buffer.readu32(bufferData, offset)
+	const packed = buffer.readu32(bufferData, offset + 4)
+	const to = bit32.band(packed, CODEPOINT_MASK)
+	const category = bit32.rshift(packed, CATEGORY_SHIFT)
 	return from, to, category
 end
 
-local function buildCategoryIds(): { number }
-	local ids = {}
-	local seen = {}
+const function buildCategoryIds(): { number }
+	const ids = {}
+	const seen = {}
 
-	local rangeCount = buffer.len(wordData.rangeData) / BYTES_PER_RANGE
+	const rangeCount = buffer.len(wordData.rangeData) / BYTES_PER_RANGE
 	for index = 1, rangeCount do
-		local _, _, category = readRange(wordData.rangeData, index)
+		const _, _, category = readRange(wordData.rangeData, index)
 		if not seen[category] then
 			seen[category] = true
 			table.insert(ids, category)
 		end
 	end
 
-	table.sort(ids, function(left, right)
+	table.sort(ids, function(left: number, right: number): boolean
 		return left < right
 	end)
 
 	return ids
 end
 
-local function buildRepresentatives(categoryIds: { number }): ({ [number]: { number } }, { [number]: number })
-	local firstByCat = {}
-	local lastByCat = {}
-	local asciiByCat = {}
+const function buildRepresentatives(categoryIds: { number }): ({ [number]: { number } }, { [number]: number })
+	const firstByCat = {}
+	const lastByCat = {}
+	const asciiByCat = {}
 
-	local rangeCount = buffer.len(wordData.rangeData) / BYTES_PER_RANGE
+	const rangeCount = buffer.len(wordData.rangeData) / BYTES_PER_RANGE
 	for index = 1, rangeCount do
-		local from, to, category = readRange(wordData.rangeData, index)
+		const from, to, category = readRange(wordData.rangeData, index)
 
 		if firstByCat[category] == nil then
 			firstByCat[category] = from
@@ -144,12 +144,12 @@ local function buildRepresentatives(categoryIds: { number }): ({ [number]: { num
 		end
 	end
 
-	local representatives = {}
-	local primary = {}
+	const representatives = {}
+	const primary = {}
 
 	for _, category in categoryIds do
-		local list = {}
-		local function add(value: number?)
+		const list = {}
+		const function add(value: number?)
 			if value == nil then
 				return
 			end
@@ -167,7 +167,7 @@ local function buildRepresentatives(categoryIds: { number }): ({ [number]: { num
 
 		representatives[category] = list
 
-		local selected = asciiByCat[category] or firstByCat[category]
+		const selected = asciiByCat[category] or firstByCat[category]
 		if selected == nil then
 			error(`Missing representative for category {category}`)
 		end
@@ -177,15 +177,15 @@ local function buildRepresentatives(categoryIds: { number }): ({ [number]: { num
 	return representatives, primary
 end
 
-local function emitCategorySequences(
+const function emitCategorySequences(
 	categoryIds: { number },
 	primary: { [number]: number },
 	maxLen: number,
 	writeLine: (string) -> ()
 )
-	local sequence = table.create(maxLen) :: { number }
+	const sequence = table.create(maxLen) :: { number }
 
-	local function walk(depth: number, targetLen: number)
+	const function walk(depth: number, targetLen: number)
 		if depth > targetLen then
 			emitValue(utf8.char(table.unpack(sequence, 1, targetLen)), writeLine)
 			return
@@ -202,7 +202,7 @@ local function emitCategorySequences(
 	end
 end
 
-local function emitSingleCodepointSweep(writeLine: (string) -> ())
+const function emitSingleCodepointSweep(writeLine: (string) -> ())
 	for codepoint = 0, MAX_CODEPOINT do
 		if codepoint < SURROGATE_START or codepoint > SURROGATE_END then
 			emitValue(utf8.char(codepoint), writeLine)
@@ -210,8 +210,8 @@ local function emitSingleCodepointSweep(writeLine: (string) -> ())
 	end
 end
 
-local function randomCodepoint(): number
-	local roll = math.random()
+const function randomCodepoint(): number
+	const roll = math.random()
 	if roll < 0.7 then
 		return math.random(0x20, 0x7E)
 	end
@@ -231,13 +231,13 @@ local function randomCodepoint(): number
 	return math.random(0x10000, MAX_CODEPOINT)
 end
 
-local function randomString(maxLen: number): string
-	local length = math.random(0, maxLen)
+const function randomString(maxLen: number): string
+	const length = math.random(0, maxLen)
 	if length == 0 then
 		return ""
 	end
 
-	local codepoints = table.create(length)
+	const codepoints = table.create(length)
 	for index = 1, length do
 		codepoints[index] = randomCodepoint()
 	end
@@ -245,22 +245,22 @@ local function randomString(maxLen: number): string
 	return utf8.char(table.unpack(codepoints))
 end
 
-local function generate(options: GeneratorOptions, writeLine: (string) -> ())
-	local mode = options.mode
+const function generate(options: GeneratorOptions, writeLine: (string) -> ())
+	const mode = options.mode
 	if mode == "exhaustive" then
-		local maxLen = (options :: ExhaustiveOptions).maxLen or 5
-		local categoryIds = buildCategoryIds()
-		local _, primary = buildRepresentatives(categoryIds)
+		const maxLen = (options :: ExhaustiveOptions).maxLen or 5
+		const categoryIds = buildCategoryIds()
+		const _, primary = buildRepresentatives(categoryIds)
 
 		emitCorpus(writeLine)
 		emitCategorySequences(categoryIds, primary, maxLen, writeLine)
 	elseif mode == "sweep" then
 		emitSingleCodepointSweep(writeLine)
 	else
-		local randomOptions = options :: RandomOptions
-		local count = randomOptions.count or 1000
-		local seed = randomOptions.seed or os.time()
-		local maxLen = randomOptions.maxLen or 32
+		const randomOptions = options :: RandomOptions
+		const count = randomOptions.count or 1000
+		const seed = randomOptions.seed or os.time()
+		const maxLen = randomOptions.maxLen or 32
 
 		math.randomseed(seed)
 
@@ -271,8 +271,8 @@ local function generate(options: GeneratorOptions, writeLine: (string) -> ())
 	end
 end
 
-local function parseArgs(rawArgs: { string }): GeneratorOptions
-	local args = table.clone(rawArgs)
+const function parseArgs(rawArgs: { string }): GeneratorOptions
+	const args = table.clone(rawArgs)
 	if args[1] == "--" then
 		table.remove(args, 1)
 	end
@@ -305,37 +305,37 @@ local function parseArgs(rawArgs: { string }): GeneratorOptions
 	}
 end
 
-local function formatSegments(segments: { { segment: string, index: number, isWordLike: boolean } }): string
+const function formatSegments(segments: { { segment: string, index: number, isWordLike: boolean } }): string
 	if #segments == 0 then
 		return ""
 	end
 
-	local output = table.create(#segments)
+	const output = table.create(#segments)
 	for index, entry in segments do
-		local wordLike = entry.isWordLike and "1" or "0"
-		local encoded = encodeLine(entry.segment)
+		const wordLike = entry.isWordLike and "1" or "0"
+		const encoded = encodeLine(entry.segment)
 		output[index] = `{entry.index}:{wordLike}:{encoded}`
 	end
 
 	return table.concat(output, "|")
 end
 
-local function processLine(line: string, writeLine: (string) -> ())
-	local input = decodeLine(line)
-	local segments = segmenter.words(input)
-	local output = formatSegments(segments)
+const function processLine(line: string, writeLine: (string) -> ())
+	const input = decodeLine(line)
+	const segments = segmenter.words(input)
+	const output = formatSegments(segments)
 	writeLine(line .. "\t" .. output)
 end
 
-local function processText(text: string, writeLine: (string) -> ())
+const function processText(text: string, writeLine: (string) -> ())
 	forEachLine(text, function(line)
 		processLine(line, writeLine)
 	end)
 end
 
-local function processFile(inputPath: string, outputPath: string)
-	local contents = fs.readFileToString(inputPath)
-	local handle = fs.open(outputPath, "w+")
+const function processFile(inputPath: string, outputPath: string)
+	const contents = fs.readFileToString(inputPath)
+	const handle = fs.open(outputPath, "w+")
 	processText(contents, function(line)
 		fs.write(handle, line .. "\n")
 	end)

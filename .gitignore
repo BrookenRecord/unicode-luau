@@ -4,5 +4,5 @@ sourcemap.json
 
 build/
 target/
-Packages/
-loom.lock.luau
+pkg.lock.luau
+.lpm/

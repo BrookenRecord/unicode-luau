@@ -1,4 +1,6 @@
-local UNICODE_VERSION = "17.0.0"
+--- Settings shared by the commands in `.lute/`. One Unicode version applies to every package.
+
+const UNICODE_VERSION = "17.0.0"
 
 return {
 	UNICODE_VERSION = UNICODE_VERSION,
@@ -14,5 +16,15 @@ return {
 		"DerivedCoreProperties.txt",
 		"extracted/DerivedGeneralCategory.txt",
 		"emoji/emoji-data.txt",
+	},
+
+	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
+	WALLY_SCOPE = "brookenrecord",
+	WALLY_REGISTRY = "https://github.com/UpliftGames/wally-index",
+
+	--- Every package, in dependency order. `directory` is under `packages/`.
+	PACKAGES = {
+		{ directory = "core", name = "unicode-core" },
+		{ directory = "segmentation", name = "unicode-segmentation" },
 	},
 }

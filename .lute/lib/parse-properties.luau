@@ -1,8 +1,8 @@
-local function trim(value: string): string
+const function trim(value: string): string
 	return (value:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function parseRangeToken(token: string): (number | nil, number | nil)
+const function parseRangeToken(token: string): (number | nil, number | nil)
 	local rangeStart, rangeEnd = token:match("^(%x+)%.%.(%x+)$")
 	if rangeStart == nil then
 		rangeStart = token:match("^(%x+)$")
@@ -16,8 +16,8 @@ local function parseRangeToken(token: string): (number | nil, number | nil)
 	return tonumber(rangeStart, 16), tonumber(rangeEnd, 16)
 end
 
-local function mergeRanges(ranges: { { from: number, to: number } }): { { from: number, to: number } }
-	table.sort(ranges, function(a, b)
+const function mergeRanges(ranges: { { from: number, to: number } }): { { from: number, to: number } }
+	table.sort(ranges, function(a: { from: number, to: number }, b: { from: number, to: number }): boolean
 		if a.from == b.from then
 			return a.to < b.to
 		end
@@ -25,9 +25,9 @@ local function mergeRanges(ranges: { { from: number, to: number } }): { { from: 
 		return a.from < b.from
 	end)
 
-	local merged = {}
+	const merged = {}
 	for _, range in ranges do
-		local last = merged[#merged]
+		const last = merged[#merged]
 		if last and range.from <= (last.to + 1) then
 			if range.to > last.to then
 				last.to = range.to
@@ -40,7 +40,7 @@ local function mergeRanges(ranges: { { from: number, to: number } }): { { from: 
 	return merged
 end
 
-local function isInteresting(interesting: { string }?, propKey: string, propName: string): boolean
+const function isInteresting(interesting: { string }?, propKey: string, propName: string): boolean
 	if not interesting then
 		return true
 	end
@@ -54,11 +54,11 @@ local function isInteresting(interesting: { string }?, propKey: string, propName
 	return false
 end
 
-local function parseProperties(
+const function parseProperties(
 	data: string,
 	interestingProps: { string }?
 ): { [string]: { { from: number, to: number } } }
-	local props = {}
+	const props: { [string]: { { from: number, to: number } } } = {}
 
 	for rawLine in data:gmatch("[^\n]+") do
 		local line = rawLine:match("^(.-)#") or rawLine
@@ -76,7 +76,7 @@ local function parseProperties(
 		propToken = trim(propToken)
 		valueToken = trim(valueToken or "")
 
-		local rangeStart, rangeEnd = parseRangeToken(rangeToken)
+		const rangeStart, rangeEnd = parseRangeToken(rangeToken)
 		if rangeStart == nil or rangeEnd == nil then
 			continue
 		end
@@ -96,7 +96,7 @@ local function parseProperties(
 		table.insert(props[propValue], { from = rangeStart, to = rangeEnd })
 	end
 
-	for key, ranges in pairs(props) do
+	for key, ranges in props do
 		props[key] = mergeRanges(ranges)
 	end
 

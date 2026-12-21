@@ -1,0 +1,14 @@
+{
+  "[luau]": {
+    "editor.defaultFormatter": "JohnnyMorganz.stylua",
+    "editor.formatOnSave": true
+  },
+  "luau-lsp.platform.type": "standard",
+  "luau-lsp.sourcemap.enabled": false,
+  // Without these flags, the server rejects syntax that Lute accepts.
+  "luau-lsp.fflags.enableByDefault": true,
+  "luau-lsp.fflags.enableNewSolver": true,
+  "luau-lsp.fflags.sync": false,
+  // Resolves @std and @lute. `lute setup` writes this file.
+  "luau-lsp.server.baseLuaurc": "~/.lute/typedefs/1.0.1/.luaurc"
+}

@@ -1,23 +1,23 @@
 -- Run with: lute run fetch-data
 
-local fs = require("@std/fs")
-local net = require("@std/net")
-local path = require("@std/path")
+const fs = require("@std/fs")
+const net = require("@std/net")
+const path = require("@std/path")
 
-local config = require("./lib/config")
+const config = require("./lib/config")
 
-local function ensureParent(filePath: string)
-	local dir = path.dirname(filePath)
+const function ensureParent(filePath: string)
+	const dir = path.dirname(filePath)
 	if not fs.exists(dir) then
 		fs.createDirectory(dir, { makeParents = true })
 	end
 end
 
-local function fetchFile(relativePath: string)
-	local url = config.UNICODE_BASE_URL .. relativePath
-	local outputPath = path.join(config.UNICODE_DATA_DIR, relativePath)
+const function fetchFile(relativePath: string)
+	const url = config.UNICODE_BASE_URL .. relativePath
+	const outputPath = path.format(path.join(config.UNICODE_DATA_DIR, relativePath))
 
-	local response = net.request(url)
+	const response = net.request(url)
 	if not response.ok then
 		error(`Failed to fetch {url} (status {response.status})`)
 	end

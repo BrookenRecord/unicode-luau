@@ -1,30 +1,68 @@
-name: Static Code Analysis
+name: CI
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint:
+  check:
+    name: Check and test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: CompeyDev/setup-rokit@v0.2.2
+      # Installs the type definitions that the `.config.luau` files in `.lute/` and `packages/*/tests/` point to.
+      - name: Install type definitions
+        run: lute setup
+      - name: Check
+        run: lute run check
+      - name: Test
+        if: success() || failure()
+        run: lute run test
+      - name: Generated files are up to date
+        if: success() || failure()
+        run: |
+          lute run generate
+          git diff --exit-code
 
-      - name: Install Rokit
-        uses: CompeyDev/setup-rokit@v0.1.2
+  build:
+    name: Build packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: CompeyDev/setup-rokit@v0.2.2
+      - name: Build
+        run: lute run build
+      - name: Package for Wally
+        run: |
+          for package in build/*/; do
+            echo "::group::$package"
+            (cd "$package" && wally package --list)
+            echo "::endgroup::"
+          done
+      # Builds the Roblox place. Running it needs Roblox, so this only checks that it builds.
+      - name: Build the smoke test place
+        run: lute run smoke
+
+  fuzz:
+    name: Fuzz against Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: CompeyDev/setup-rokit@v0.2.2
+      - uses: Swatinem/rust-cache@v2
         with:
-          cache: true
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: 📋 Verify tools
-        run: rokit list
-
-      - name: Lute lint
-        run: lute lint src tests .lute
-
-      - name: Selene
-        run: selene src tests .lute
-
-      - name: Stylua
-        run: stylua --check src tests .lute
+          workspaces: fuzz/word-rust
+      - name: Fuzz word boundaries
+        run: lute run fuzz exhaustive 3

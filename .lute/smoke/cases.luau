@@ -1,0 +1,48 @@
+--- A few cases per package, written in plain Luau so that they run in any runtime. `lute run smoke` runs them in Roblox
+--- after installing the packages the way Wally does, and `lute run test` runs them in Lute. The full conformance suites
+--- run in Lute only.
+---
+--- Returns a description of each failure; an empty list means that every case passed.
+
+const core = require("@unicode-core")
+const segmentation = require("@unicode-segmentation")
+
+return function(): { string }
+	const failures: { string } = {}
+	local count = 0
+
+	const function check(name: string, actual: unknown, expected: unknown)
+		count += 1
+		if actual ~= expected then
+			table.insert(failures, `{name}: expected {tostring(expected)}, got {tostring(actual)}`)
+		end
+	end
+
+	const encoded = core.base64.encode(buffer.fromstring("unicode-luau"))
+	check("core: base64 encodes", buffer.tostring(encoded), "dW5pY29kZS1sdWF1")
+	check("core: base64 round-trips", buffer.tostring(core.base64.decode(encoded)), "unicode-luau")
+	const packed = core.rangeTable.packRanges({ { from = 0x41, to = 0x5A, category = 3 } })
+	check("core: range table finds a code point", core.rangeTable.lookupCategory(packed, 0x4D), 3)
+	check("core: range table misses a code point", core.rangeTable.lookupCategory(packed, 0x61), 0)
+
+	check("segmentation: flags and a combining mark", segmentation.countGraphemes("\u{1F1EF}\u{1F1F5}e\u{301}"), 2)
+	check(
+		"segmentation: emoji ZWJ sequence",
+		segmentation.countGraphemes("\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}"),
+		1
+	)
+	check("segmentation: CR LF", #segmentation.splitGraphemes("a\r\nb"), 3)
+	check("segmentation: Devanagari conjunct", segmentation.countGraphemes("\u{0915}\u{094D}\u{0937}"), 1)
+	const words = segmentation.words("Hello, world!")
+	check("segmentation: words", #words, 5)
+	check("segmentation: word is word-like", words[1].isWordLike, true)
+	check("segmentation: punctuation is not word-like", words[2].isWordLike, false)
+	check("segmentation: decimal number", segmentation.splitWords("pi is 3.14")[5], "3.14")
+	check("segmentation: sentences", segmentation.splitSentences("Hello!  Next")[1], "Hello!  ")
+	check("segmentation: word category", segmentation.wordCategory(0x41), segmentation.WordCategory.ALetter)
+
+	if count == 0 then
+		table.insert(failures, "no case ran")
+	end
+	return failures
+end
