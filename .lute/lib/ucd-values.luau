@@ -57,6 +57,36 @@ const function encode(data: buffer): string
 	return buffer.tostring(base64.encode(data))
 end
 
+--- Writes a code point in 3 bytes, little-endian.
+const function writeu24(data: buffer, offset: number, value: number)
+	buffer.writeu16(data, offset, bit32.band(value, 0xFFFF))
+	buffer.writeu8(data, offset + 2, bit32.rshift(value, 16))
+end
+
+--- Packs a sequence of code points for each of some code points, as records of a 3-byte code point, a 1-byte length,
+--- and the 3-byte code points of the sequence, sorted by code point. All little-endian.
+const function packSequences(entries: { { codepoint: number, mapping: { number } } }): buffer
+	table.sort(entries, function(a: { codepoint: number }, b: { codepoint: number }): boolean
+		return a.codepoint < b.codepoint
+	end)
+	local size = 0
+	for _, entry in entries do
+		size += 4 + 3 * #entry.mapping
+	end
+	const data = buffer.create(size)
+	local offset = 0
+	for _, entry in entries do
+		writeu24(data, offset, entry.codepoint)
+		buffer.writeu8(data, offset + 3, #entry.mapping)
+		offset += 4
+		for _, part in entry.mapping do
+			writeu24(data, offset, part)
+			offset += 3
+		end
+	end
+	return data
+end
+
 --- Renders one data module. `body` declares what the module returns besides its tables; `fields` names it.
 const function renderModule(ranges: { Range }, usesTypes: boolean, body: { string }, fields: { string }): string
 	const packed = rangeTable.packRanges(ranges)
@@ -145,6 +175,9 @@ return table.freeze({
 	indexOf = indexOf,
 	quote = quote,
 	renderModule = renderModule,
+	writeu24 = writeu24,
+	packSequences = packSequences,
+	encode = encode,
 	orderValues = orderValues,
 	occurring = occurring,
 	fillMissing = fillMissing,

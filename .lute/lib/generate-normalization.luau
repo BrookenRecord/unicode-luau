@@ -169,36 +169,6 @@ const function expectFlag(values: ucdValues.Values, bits: number, expected: { [n
 	end
 end
 
---- Writes a code point in 3 bytes, little-endian.
-const function writeu24(data: buffer, offset: number, value: number)
-	buffer.writeu16(data, offset, bit32.band(value, 0xFFFF))
-	buffer.writeu8(data, offset + 2, bit32.rshift(value, 16))
-end
-
---- Packs decompositions as records of a 3-byte code point, a 1-byte length, and the 3-byte code points of the
---- decomposition, sorted by code point.
-const function packDecompositions(entries: { { codepoint: number, mapping: { number } } }): buffer
-	table.sort(entries, function(a: { codepoint: number }, b: { codepoint: number }): boolean
-		return a.codepoint < b.codepoint
-	end)
-	local size = 0
-	for _, entry in entries do
-		size += 4 + 3 * #entry.mapping
-	end
-	const data = buffer.create(size)
-	local offset = 0
-	for _, entry in entries do
-		writeu24(data, offset, entry.codepoint)
-		buffer.writeu8(data, offset + 3, #entry.mapping)
-		offset += 4
-		for _, part in entry.mapping do
-			writeu24(data, offset, part)
-			offset += 3
-		end
-	end
-	return data
-end
-
 --- Packs the primary composites as records of three 3-byte code points: the first, the second and the composite.
 const function packCompositions(entries: { { first: number, second: number, composite: number } }): buffer
 	table.sort(entries, function(a: { composite: number }, b: { composite: number }): boolean
@@ -207,9 +177,9 @@ const function packCompositions(entries: { { first: number, second: number, comp
 	const data = buffer.create(#entries * 9)
 	for index, entry in entries do
 		const offset = (index - 1) * 9
-		writeu24(data, offset, entry.first)
-		writeu24(data, offset + 3, entry.second)
-		writeu24(data, offset + 6, entry.composite)
+		ucdValues.writeu24(data, offset, entry.first)
+		ucdValues.writeu24(data, offset + 3, entry.second)
+		ucdValues.writeu24(data, offset + 6, entry.composite)
 	end
 	return data
 end
@@ -311,6 +281,8 @@ const function generate(read: Reader, generatedDirectory: string): { string }
 		end
 	end
 
+	const canonicalData = ucdValues.packSequences(canonicalEntries)
+	const compatibilityData = ucdValues.packSequences(compatibilityEntries)
 	const body = {
 		"--- Canonical_Combining_Class, by the index that the low bits of a value hold, plus 1. Indices are in the order",
 		"--- of the classes, so that comparing two indices compares their classes.",
@@ -337,16 +309,10 @@ const function generate(read: Reader, generatedDirectory: string): { string }
 		"--- Full canonical decompositions, except of Hangul syllables. Each record is a 3-byte code point, a"
 	)
 	table.insert(body, "--- 1-byte length and the 3-byte code points it decomposes into. All little-endian.")
-	table.insert(
-		body,
-		`const canonicalData = base64.decode(buffer.fromstring("{encode(packDecompositions(canonicalEntries))}"))`
-	)
+	table.insert(body, `const canonicalData = base64.decode(buffer.fromstring("{encode(canonicalData)}"))`)
 	table.insert(body, "")
 	table.insert(body, "--- Full compatibility decompositions that differ from the canonical ones, in the same format.")
-	table.insert(
-		body,
-		`const compatibilityData = base64.decode(buffer.fromstring("{encode(packDecompositions(compatibilityEntries))}"))`
-	)
+	table.insert(body, `const compatibilityData = base64.decode(buffer.fromstring("{encode(compatibilityData)}"))`)
 	table.insert(body, "")
 	table.insert(
 		body,

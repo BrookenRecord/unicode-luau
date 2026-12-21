@@ -25,6 +25,7 @@ const MANIFESTS: { [string]: unknown } = {
 	linebreak = require("../../packages/linebreak/pkg"),
 	bidi = require("../../packages/bidi/pkg"),
 	normalization = require("../../packages/normalization/pkg"),
+	casemap = require("../../packages/casemap/pkg"),
 }
 
 const function field(where: string, value: unknown, name: string): unknown

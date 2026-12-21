@@ -68,6 +68,7 @@ jobs:
             fuzz/line-rust
             fuzz/bidi-rust
             fuzz/normalization-rust
+            fuzz/casemap-rust
       - name: Fuzz word boundaries
         run: lute run fuzz word exhaustive 3
       - name: Fuzz line breaks
@@ -79,3 +80,6 @@ jobs:
       - name: Fuzz normalization
         if: success() || failure()
         run: lute run fuzz normalization exhaustive 3
+      - name: Fuzz case mapping
+        if: success() || failure()
+        run: lute run fuzz casemap exhaustive 3

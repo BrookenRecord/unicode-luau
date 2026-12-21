@@ -1,11 +1,13 @@
---- `lute run fuzz [word|line|bidi|normalization] [exhaustive] [length]`: compares the Luau packages with a Rust
+--- `lute run fuzz [word|line|bidi|normalization|casemap] [exhaustive] [length]`: compares the Luau packages with a Rust
 --- implementation of the same algorithm, on every sequence of representative code points up to `length` long (5 by
 --- default) and on every single code point. `word` compares word boundaries with the `unicode-segmentation` crate
 --- (`fuzz/word-rust`), and is the default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`),
 --- after checking ICU4X against LineBreakTest.txt, and adds random texts. `bidi` compares embedding levels and visual
 --- order with the `unicode-bidi` crate (`fuzz/bidi-rust`), after checking it against BidiCharacterTest.txt, and adds
 --- random texts. `normalization` compares NFC, NFD, NFKC and NFKD with ICU4X (`fuzz/normalization-rust`), after
---- checking ICU4X against NormalizationTest.txt, and adds random texts.
+--- checking ICU4X against NormalizationTest.txt, and adds random texts. `casemap` compares lowercase, uppercase, title
+--- case and case folding with ICU4X (`fuzz/casemap-rust`), after checking ICU4X against UnicodeData.txt and
+--- CaseFolding.txt, and adds random texts.
 
 const fs = require("@std/fs")
 const path = require("@std/path")
@@ -13,6 +15,7 @@ const process = require("@std/process")
 const system = require("@std/system")
 
 const fuzzBidi = require("./lib/fuzz-bidi")
+const fuzzCasemap = require("./lib/fuzz-casemap")
 const fuzzLine = require("./lib/fuzz-line")
 const fuzzNormalization = require("./lib/fuzz-normalization")
 const fuzzWord = require("./lib/fuzz-word")
@@ -85,6 +88,21 @@ const TARGETS: { [string]: Target } = {
 		end,
 		processFile = fuzzNormalization.processFile,
 		selfCheck = { "--conformance", "unicode-data/NormalizationTest.txt" },
+		modes = { "exhaustive", "sweep", "random" },
+	},
+	casemap = {
+		manifest = "casemap-rust",
+		generate = function(mode, maxLen, seed, writeLine)
+			if mode == "exhaustive" then
+				fuzzCasemap.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
+			elseif mode == "sweep" then
+				fuzzCasemap.generate({ mode = "sweep" }, writeLine)
+			else
+				fuzzCasemap.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
+			end
+		end,
+		processFile = fuzzCasemap.processFile,
+		selfCheck = { "--conformance", "unicode-data" },
 		modes = { "exhaustive", "sweep", "random" },
 	},
 }
