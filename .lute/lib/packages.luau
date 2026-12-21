@@ -24,6 +24,7 @@ const MANIFESTS: { [string]: unknown } = {
 	segmentation = require("../../packages/segmentation/pkg"),
 	linebreak = require("../../packages/linebreak/pkg"),
 	bidi = require("../../packages/bidi/pkg"),
+	normalization = require("../../packages/normalization/pkg"),
 }
 
 const function field(where: string, value: unknown, name: string): unknown

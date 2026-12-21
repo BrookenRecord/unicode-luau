@@ -7,6 +7,7 @@
 const bidi = require("@unicode-bidi")
 const core = require("@unicode-core")
 const linebreak = require("@unicode-linebreak")
+const normalization = require("@unicode-normalization")
 const properties = require("@unicode-properties")
 const segmentation = require("@unicode-segmentation")
 
@@ -67,6 +68,13 @@ return function(): { string }
 	check("bidi: arabic number first", runs[1].index, 4)
 	check("bidi: arabic number level", runs[1].level, 2)
 	check("bidi: mirror", bidi.mirror(0x28), 0x29)
+
+	check("normalization: NFC composes", normalization.nfc("e\u{301}"), "\u{E9}")
+	check("normalization: NFD decomposes", normalization.nfd("\u{E9}"), "e\u{301}")
+	check("normalization: Hangul", normalization.nfc("\u{1100}\u{1161}\u{11A8}"), "\u{AC01}")
+	check("normalization: NFKC", normalization.nfkc("\u{FB01}\u{2460}"), "fi1")
+	check("normalization: quick check", normalization.quickCheck("e\u{301}", "NFC"), "maybe")
+	check("normalization: combining class", normalization.canonicalCombiningClass(0x301), 230)
 
 	if count == 0 then
 		table.insert(failures, "no case ran")

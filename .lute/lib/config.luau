@@ -27,6 +27,9 @@ return {
 		"BidiMirroring.txt",
 		"BidiTest.txt",
 		"BidiCharacterTest.txt",
+		"UnicodeData.txt",
+		"DerivedNormalizationProps.txt",
+		"NormalizationTest.txt",
 	},
 
 	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
@@ -40,5 +43,6 @@ return {
 		{ directory = "segmentation", name = "unicode-segmentation" },
 		{ directory = "linebreak", name = "unicode-linebreak" },
 		{ directory = "bidi", name = "unicode-bidi" },
+		{ directory = "normalization", name = "unicode-normalization" },
 	},
 }
