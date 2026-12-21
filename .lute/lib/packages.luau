@@ -26,6 +26,7 @@ const MANIFESTS: { [string]: unknown } = {
 	bidi = require("../../packages/bidi/pkg"),
 	normalization = require("../../packages/normalization/pkg"),
 	casemap = require("../../packages/casemap/pkg"),
+	width = require("../../packages/width/pkg"),
 }
 
 const function field(where: string, value: unknown, name: string): unknown

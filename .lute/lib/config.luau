@@ -32,6 +32,12 @@ return {
 		"NormalizationTest.txt",
 		"SpecialCasing.txt",
 		"CaseFolding.txt",
+		"HangulSyllableType.txt",
+		"PropList.txt",
+		"extracted/DerivedJoiningGroup.txt",
+		"extracted/DerivedJoiningType.txt",
+		"extracted/DerivedCombiningClass.txt",
+		"emoji/emoji-variation-sequences.txt",
 	},
 
 	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
@@ -47,5 +53,6 @@ return {
 		{ directory = "bidi", name = "unicode-bidi" },
 		{ directory = "normalization", name = "unicode-normalization" },
 		{ directory = "casemap", name = "unicode-casemap" },
+		{ directory = "width", name = "unicode-width" },
 	},
 }

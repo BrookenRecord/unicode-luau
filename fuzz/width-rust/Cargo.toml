@@ -1,0 +1,9 @@
+[package]
+name = "width-fuzz-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+# 0.2.2 is the last release whose data is Unicode 17.0, the version this repository pins.
+unicode-width = { version = "=0.2.2", features = ["cjk"] }

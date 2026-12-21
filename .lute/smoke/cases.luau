@@ -11,6 +11,7 @@ const linebreak = require("@unicode-linebreak")
 const normalization = require("@unicode-normalization")
 const properties = require("@unicode-properties")
 const segmentation = require("@unicode-segmentation")
+const width = require("@unicode-width")
 
 return function(): { string }
 	const failures: { string } = {}
@@ -85,6 +86,13 @@ return function(): { string }
 	)
 	check("casemap: title", casemap.title("hello \u{1C6}emal"), "Hello \u{1C5}emal")
 	check("casemap: fold", casemap.equalsFolded("STRASSE", "stra\u{DF}e"), true)
+
+	check("width: ascii", width.width("hello"), 5)
+	check("width: wide", width.width("\u{65E5}\u{672C}"), 4)
+	check("width: emoji ZWJ sequence", width.width("\u{1F469}\u{200D}\u{1F4BB}"), 2)
+	check("width: ambiguous in CJK mode", width.widthCjk("\u{A1}"), 2)
+	check("width: control", width.codepointWidth(0x1B), nil)
+	check("width: clusters", width.clusters("e\u{301}\u{65E5}")[2].width, 2)
 
 	if count == 0 then
 		table.insert(failures, "no case ran")

@@ -1,4 +1,4 @@
---- `lute run fuzz [word|line|bidi|normalization|casemap] [exhaustive] [length]`: compares the Luau packages with a Rust
+--- `lute run fuzz [word|line|bidi|normalization|casemap|width] [exhaustive] [length]`: compares the Luau packages with a Rust
 --- implementation of the same algorithm, on every sequence of representative code points up to `length` long (5 by
 --- default) and on every single code point. `word` compares word boundaries with the `unicode-segmentation` crate
 --- (`fuzz/word-rust`), and is the default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`),
@@ -7,7 +7,8 @@
 --- random texts. `normalization` compares NFC, NFD, NFKC and NFKD with ICU4X (`fuzz/normalization-rust`), after
 --- checking ICU4X against NormalizationTest.txt, and adds random texts. `casemap` compares lowercase, uppercase, title
 --- case and case folding with ICU4X (`fuzz/casemap-rust`), after checking ICU4X against UnicodeData.txt and
---- CaseFolding.txt, and adds random texts.
+--- CaseFolding.txt, and adds random texts. `width` compares string and code point widths with the `unicode-width` crate
+--- (`fuzz/width-rust`), and adds random texts.
 
 const fs = require("@std/fs")
 const path = require("@std/path")
@@ -18,6 +19,7 @@ const fuzzBidi = require("./lib/fuzz-bidi")
 const fuzzCasemap = require("./lib/fuzz-casemap")
 const fuzzLine = require("./lib/fuzz-line")
 const fuzzNormalization = require("./lib/fuzz-normalization")
+const fuzzWidth = require("./lib/fuzz-width")
 const fuzzWord = require("./lib/fuzz-word")
 
 type Mode = "exhaustive" | "sweep" | "random"
@@ -103,6 +105,20 @@ const TARGETS: { [string]: Target } = {
 		end,
 		processFile = fuzzCasemap.processFile,
 		selfCheck = { "--conformance", "unicode-data" },
+		modes = { "exhaustive", "sweep", "random" },
+	},
+	width = {
+		manifest = "width-rust",
+		generate = function(mode, maxLen, seed, writeLine)
+			if mode == "exhaustive" then
+				fuzzWidth.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
+			elseif mode == "sweep" then
+				fuzzWidth.generate({ mode = "sweep" }, writeLine)
+			else
+				fuzzWidth.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
+			end
+		end,
+		processFile = fuzzWidth.processFile,
 		modes = { "exhaustive", "sweep", "random" },
 	},
 }
