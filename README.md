@@ -41,71 +41,78 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 
 The packages are made to work together. Each package's README documents its full API.
 
-### Check usernames
+### Search a list
 
-Compare names whatever their case or encoding, limit their length in characters as people see them, and find letters
-from another script that pass for Latin ones.
+Find items in an inventory, a shop or a list of files, whether or not the player types the accents and capitals.
 
 ```luau
 local casemap = require("@unicode-casemap")
 local normalization = require("@unicode-normalization")
 local properties = require("@unicode-properties")
-local segmenter = require("@unicode-segmentation")
 
--- Names with the same key are the same name
-local function nameKey(name: string): string
-	return normalization.nfd(casemap.fold(normalization.nfd(name)))
-end
-
-local function isLatin(name: string): boolean
-	for _, codepoint in utf8.codes(name) do
-		local script = properties.script(codepoint)
-		-- Digits, punctuation and emoji are Common; combining accents are Inherited
-		if script ~= "Latin" and script ~= "Common" and script ~= "Inherited" then
-			return false
+-- "Café" and "CAFE" both become "cafe"
+local function searchKey(text: string): string
+	local kept = {}
+	-- NFKD splits "é" into "e" and an accent, which is a nonspacing mark (Mn)
+	for _, codepoint in utf8.codes(normalization.nfkd(text)) do
+		if properties.generalCategory(codepoint) ~= "Mn" then
+			table.insert(kept, utf8.char(codepoint))
 		end
 	end
-	return true
+	return casemap.fold(table.concat(kept))
 end
 
-print(nameKey("JOSÉ") == nameKey("jose\u{301}")) -- true
-print(nameKey("STRASSE") == nameKey("Straße")) -- true
+local function search(items: { string }, query: string): { string }
+	local key = searchKey(query)
+	local found = {}
+	for _, item in items do
+		if string.find(searchKey(item), key, 1, true) then
+			table.insert(found, item)
+		end
+	end
+	return found
+end
 
-print(segmenter.countGraphemes("Zoë👩‍💻")) -- 4, in 15 bytes
+local items = { "Café Table", "Jalapeño", "Épée", "Straßenlaterne", "ＶＩＰ Pass" }
 
-print(isLatin("paypal")) -- true
-print(isLatin("p\u{430}ypal")) -- false: U+0430 is a Cyrillic letter that looks like "a"
+search(items, "cafe") -- { "Café Table" }
+search(items, "EPEE") -- { "Épée" }
+search(items, "strasse") -- { "Straßenlaterne" }
+search(items, "vip") -- { "ＶＩＰ Pass" }
 ```
 
-### Line up a table
+### Shorten a message
 
-Cut text to fit a column without splitting an emoji or an accented letter, then pad it.
+Fit a chat message into a notification. It ends between words where it can, and never in the middle of an emoji.
 
 ```luau
-local casemap = require("@unicode-casemap")
-local width = require("@unicode-width")
+local linebreak = require("@unicode-linebreak")
+local segmenter = require("@unicode-segmentation")
 
-local function fit(text: string, columns: number): string
-	if width.width(text) > columns then
-		local kept, used = "", 0
-		for _, cluster in width.clusters(text) do
-			if used + cluster.width > columns - 1 then
-				break
-			end
-			kept ..= cluster.segment
-			used += cluster.width
-		end
-		text = kept .. "…"
+local function preview(message: string, limit: number): string
+	if segmenter.countGraphemes(message) <= limit then
+		return message
 	end
-	return text .. string.rep(" ", columns - width.width(text))
+
+	local short, count = "", 0
+	for _, part in linebreak.split(message) do
+		count += segmenter.countGraphemes(part)
+		if count >= limit then
+			break
+		end
+		short ..= part
+	end
+	if short == "" then
+		-- The first word alone is too long
+		short = table.concat(segmenter.splitGraphemes(message), "", 1, limit - 1)
+	end
+	return string.gsub(short, "%s+$", "") .. "…"
 end
 
-for _, name in { "josé", "日本語テキスト", "👩‍💻 developer" } do
-	print(`{fit(casemap.title(name), 10)}| {width.width(name)}`)
-end
--- José      | 4
--- 日本語テ… | 14
--- 👩‍💻 Develo…| 12
+preview("See you at 8!", 20) -- "See you at 8!"
+preview("Meet me by the fountain in ten minutes", 20) -- "Meet me by the…"
+preview("明日の午後、駅の前で会いましょう", 10) -- "明日の午後、駅の前…"
+preview("👩‍👩‍👧‍👦👩‍💻🇯🇵🎉🎉", 4) -- "👩‍👩‍👧‍👦👩‍💻🇯🇵…"
 ```
 
 ### Wrap and lay out text
