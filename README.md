@@ -37,16 +37,128 @@ the ones you need. They share one data pipeline and one Unicode version, and are
   supports it.
 - Modern Luau: strict mode, the new type solver, and current syntax.
 
-## Quick start
+## Examples
+
+The packages are made to work together. Each package's README documents its full API.
+
+### Search a list
+
+Find items in an inventory, a shop or a list of files, whether or not the player types the accents and capitals.
 
 ```luau
+local casemap = require("@unicode-casemap")
+local normalization = require("@unicode-normalization")
+local properties = require("@unicode-properties")
+
+-- "Café" and "CAFE" both become "cafe"
+local function searchKey(text: string): string
+	local kept = {}
+	-- NFKD splits "é" into "e" and an accent, which is a nonspacing mark (Mn)
+	for _, codepoint in utf8.codes(normalization.nfkd(text)) do
+		if properties.generalCategory(codepoint) ~= "Mn" then
+			table.insert(kept, utf8.char(codepoint))
+		end
+	end
+	return casemap.fold(table.concat(kept))
+end
+
+local function search(items: { string }, query: string): { string }
+	local key = searchKey(query)
+	local found = {}
+	for _, item in items do
+		if string.find(searchKey(item), key, 1, true) then
+			table.insert(found, item)
+		end
+	end
+	return found
+end
+
+local items = { "Café Table", "Jalapeño", "Épée", "Straßenlaterne", "ＶＩＰ Pass" }
+
+search(items, "cafe") -- { "Café Table" }
+search(items, "EPEE") -- { "Épée" }
+search(items, "strasse") -- { "Straßenlaterne" }
+search(items, "vip") -- { "ＶＩＰ Pass" }
+```
+
+### Shorten a message
+
+Fit a chat message into a notification. It ends between words where it can, and never in the middle of an emoji.
+
+```luau
+local linebreak = require("@unicode-linebreak")
 local segmenter = require("@unicode-segmentation")
 
-segmenter.splitGraphemes("e\u{301}\u{1F1EF}\u{1F1F5}")
--- { "é", "🇯🇵" }
+local function preview(message: string, limit: number): string
+	if segmenter.countGraphemes(message) <= limit then
+		return message
+	end
 
-segmenter.splitWords("Hello, world!")
--- { "Hello", ",", " ", "world", "!" }
+	local short, count = "", 0
+	for _, part in linebreak.split(message) do
+		count += segmenter.countGraphemes(part)
+		if count >= limit then
+			break
+		end
+		short ..= part
+	end
+	if short == "" then
+		-- The first word alone is too long
+		short = table.concat(segmenter.splitGraphemes(message), "", 1, limit - 1)
+	end
+	return string.gsub(short, "%s+$", "") .. "…"
+end
+
+preview("See you at 8!", 20) -- "See you at 8!"
+preview("Meet me by the fountain in ten minutes", 20) -- "Meet me by the…"
+preview("明日の午後、駅の前で会いましょう", 10) -- "明日の午後、駅の前…"
+preview("👩‍👩‍👧‍👦👩‍💻🇯🇵🎉🎉", 4) -- "👩‍👩‍👧‍👦👩‍💻🇯🇵…"
+```
+
+### Wrap and lay out text
+
+Break a paragraph into lines that fit, then find the order in which to draw each line's left-to-right and right-to-left
+parts.
+
+```luau
+local bidi = require("@unicode-bidi")
+local linebreak = require("@unicode-linebreak")
+local width = require("@unicode-width")
+
+-- The first and last byte of each line
+local function wrap(text: string, columns: number): { { from: number, to: number } }
+	local lines = {}
+	local from, used = 1, 0
+	for _, part in linebreak.segments(text) do
+		-- Spaces at the end of a line may hang past its edge
+		local visible = width.width((string.gsub(part.segment, "%s+$", "")))
+		if used > 0 and used + visible > columns then
+			table.insert(lines, { from = from, to = part.index - 1 })
+			from, used = part.index, 0
+		end
+		used += width.width(part.segment)
+		if part.isMandatory then
+			table.insert(lines, { from = from, to = part.index + #part.segment - 1 })
+			from, used = part.index + #part.segment, 0
+		end
+	end
+	return lines
+end
+
+local text = "The word שלום means peace, and 平和 does too."
+local info = bidi.analyze(text)
+
+for number, line in wrap(text, 16) do
+	for _, run in bidi.visualRuns(info, line.from, line.to) do
+		local direction = if run.level % 2 == 0 then "ltr" else "rtl"
+		print(`{number} {direction} "{string.sub(text, run.index, run.finish)}"`)
+	end
+end
+-- 1 ltr "The word "
+-- 1 rtl "שלום"
+-- 1 ltr " "
+-- 2 ltr "means peace, and "
+-- 3 ltr "平和 does too."
 ```
 
 ## Installation
