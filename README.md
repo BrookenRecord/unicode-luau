@@ -37,61 +37,121 @@ the ones you need. They share one data pipeline and one Unicode version, and are
   supports it.
 - Modern Luau: strict mode, the new type solver, and current syntax.
 
-## Quick start
+## Examples
 
-The main functions of each package. Every package's README documents the rest of its API.
+The packages are made to work together. Each package's README documents its full API.
+
+### Check usernames
+
+Compare names whatever their case or encoding, limit their length in characters as people see them, and find letters
+from another script that pass for Latin ones.
 
 ```luau
-local bidi = require("@unicode-bidi")
 local casemap = require("@unicode-casemap")
-local linebreak = require("@unicode-linebreak")
 local normalization = require("@unicode-normalization")
 local properties = require("@unicode-properties")
 local segmenter = require("@unicode-segmentation")
+
+-- Names with the same key are the same name
+local function nameKey(name: string): string
+	return normalization.nfd(casemap.fold(normalization.nfd(name)))
+end
+
+local function isLatin(name: string): boolean
+	for _, codepoint in utf8.codes(name) do
+		local script = properties.script(codepoint)
+		-- Digits, punctuation and emoji are Common; combining accents are Inherited
+		if script ~= "Latin" and script ~= "Common" and script ~= "Inherited" then
+			return false
+		end
+	end
+	return true
+end
+
+print(nameKey("JOSÉ") == nameKey("jose\u{301}")) -- true
+print(nameKey("STRASSE") == nameKey("Straße")) -- true
+
+print(segmenter.countGraphemes("Zoë👩‍💻")) -- 4, in 15 bytes
+
+print(isLatin("paypal")) -- true
+print(isLatin("p\u{430}ypal")) -- false: U+0430 is a Cyrillic letter that looks like "a"
+```
+
+### Line up a table
+
+Cut text to fit a column without splitting an emoji or an accented letter, then pad it.
+
+```luau
+local casemap = require("@unicode-casemap")
 local width = require("@unicode-width")
 
--- Segmentation: characters as people see them, words and sentences
-segmenter.splitGraphemes("e\u{301}🇯🇵👩‍💻") -- { "é", "🇯🇵", "👩‍💻" }
-segmenter.countGraphemes("e\u{301}🇯🇵👩‍💻") -- 3
-segmenter.splitWords("Hello, world!") -- { "Hello", ",", " ", "world", "!" }
-segmenter.splitSentences("Hi there. How are you?") -- { "Hi there. ", "How are you?" }
-segmenter.words("Hi!")
--- { { segment = "Hi", index = 1, isWordLike = true }, { segment = "!", index = 3, isWordLike = false } }
+local function fit(text: string, columns: number): string
+	if width.width(text) > columns then
+		local kept, used = "", 0
+		for _, cluster in width.clusters(text) do
+			if used + cluster.width > columns - 1 then
+				break
+			end
+			kept ..= cluster.segment
+			used += cluster.width
+		end
+		text = kept .. "…"
+	end
+	return text .. string.rep(" ", columns - width.width(text))
+end
 
--- Line breaking: where text may wrap, and where it must
-linebreak.split("Can’t stop (won’t stop)") -- { "Can’t ", "stop ", "(won’t ", "stop)" }
-linebreak.breaks("Hi there.\nBye")
--- { { index = 4, isMandatory = false }, { index = 11, isMandatory = true }, { index = 14, isMandatory = true } }
+for _, name in { "josé", "日本語テキスト", "👩‍💻 developer" } do
+	print(`{fit(casemap.title(name), 10)}| {width.width(name)}`)
+end
+-- José      | 4
+-- 日本語テ… | 14
+-- 👩‍💻 Develo…| 12
+```
 
--- Bidi: the order in which to draw right-to-left and mixed text
-local text = "abc \u{5D0}\u{5D1}\u{5D2}" -- "abc " then Hebrew alef, bet, gimel
-bidi.baseDirection(text) -- "ltr"
-bidi.visualRuns(bidi.analyze(text), 1, #text)
--- { { index = 1, finish = 4, level = 0 }, { index = 5, finish = 10, level = 1 } }
+### Wrap and lay out text
 
--- Normalization: one form for text that can be encoded in several ways
-normalization.nfc("e\u{301}") -- "\u{E9}"
-normalization.nfd("\u{E9}") -- "e\u{301}"
-normalization.nfkc("ﬁ①Ａ") -- "fi1A"
-normalization.isNormalized("e\u{301}", "NFC") -- false
+Break a paragraph into lines that fit, then find the order in which to draw each line's left-to-right and right-to-left
+parts.
 
--- Case mapping: beyond the ASCII of string.lower and string.upper
-casemap.lower("ΟΔΥΣΣΕΥΣ") -- "οδυσσευς"
-casemap.upper("straße") -- "STRASSE"
-casemap.title("élan vital") -- "Élan Vital"
-casemap.equalsFolded("STRASSE", "straße") -- true
+```luau
+local bidi = require("@unicode-bidi")
+local linebreak = require("@unicode-linebreak")
+local width = require("@unicode-width")
 
--- Width: columns in a terminal or code editor
-width.width("日本語") -- 6
-width.width("👩‍💻 🇯🇵") -- 5
-width.clusters("a日")
--- { { segment = "a", index = 1, width = 1 }, { segment = "日", index = 2, width = 2 } }
+-- The first and last byte of each line
+local function wrap(text: string, columns: number): { { from: number, to: number } }
+	local lines = {}
+	local from, used = 1, 0
+	for _, part in linebreak.segments(text) do
+		-- Spaces at the end of a line may hang past its edge
+		local visible = width.width((string.gsub(part.segment, "%s+$", "")))
+		if used > 0 and used + visible > columns then
+			table.insert(lines, { from = from, to = part.index - 1 })
+			from, used = part.index, 0
+		end
+		used += width.width(part.segment)
+		if part.isMandatory then
+			table.insert(lines, { from = from, to = part.index + #part.segment - 1 })
+			from, used = part.index + #part.segment, 0
+		end
+	end
+	return lines
+end
 
--- Properties: facts about one code point
-properties.generalCategory(0x41) -- "Lu"
-properties.script(0x0627) -- "Arabic"
-properties.eastAsianWidth(0x4E00) -- "W"
-properties.isEmoji(0x1F600) -- true
+local text = "The word שלום means peace, and 平和 does too."
+local info = bidi.analyze(text)
+
+for number, line in wrap(text, 16) do
+	for _, run in bidi.visualRuns(info, line.from, line.to) do
+		local direction = if run.level % 2 == 0 then "ltr" else "rtl"
+		print(`{number} {direction} "{string.sub(text, run.index, run.finish)}"`)
+	end
+end
+-- 1 ltr "The word "
+-- 1 rtl "שלום"
+-- 1 ltr " "
+-- 2 ltr "means peace, and "
+-- 3 ltr "平和 does too."
 ```
 
 ## Installation
