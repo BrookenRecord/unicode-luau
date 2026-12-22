@@ -39,14 +39,59 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 
 ## Quick start
 
+The main functions of each package. Every package's README documents the rest of its API.
+
 ```luau
+local bidi = require("@unicode-bidi")
+local casemap = require("@unicode-casemap")
+local linebreak = require("@unicode-linebreak")
+local normalization = require("@unicode-normalization")
+local properties = require("@unicode-properties")
 local segmenter = require("@unicode-segmentation")
+local width = require("@unicode-width")
 
-segmenter.splitGraphemes("e\u{301}\u{1F1EF}\u{1F1F5}")
--- { "é", "🇯🇵" }
+-- Segmentation: characters as people see them, words and sentences
+segmenter.splitGraphemes("e\u{301}🇯🇵👩‍💻") -- { "é", "🇯🇵", "👩‍💻" }
+segmenter.countGraphemes("e\u{301}🇯🇵👩‍💻") -- 3
+segmenter.splitWords("Hello, world!") -- { "Hello", ",", " ", "world", "!" }
+segmenter.splitSentences("Hi there. How are you?") -- { "Hi there. ", "How are you?" }
+segmenter.words("Hi!")
+-- { { segment = "Hi", index = 1, isWordLike = true }, { segment = "!", index = 3, isWordLike = false } }
 
-segmenter.splitWords("Hello, world!")
--- { "Hello", ",", " ", "world", "!" }
+-- Line breaking: where text may wrap, and where it must
+linebreak.split("Can’t stop (won’t stop)") -- { "Can’t ", "stop ", "(won’t ", "stop)" }
+linebreak.breaks("Hi there.\nBye")
+-- { { index = 4, isMandatory = false }, { index = 11, isMandatory = true }, { index = 14, isMandatory = true } }
+
+-- Bidi: the order in which to draw right-to-left and mixed text
+local text = "abc \u{5D0}\u{5D1}\u{5D2}" -- "abc " then Hebrew alef, bet, gimel
+bidi.baseDirection(text) -- "ltr"
+bidi.visualRuns(bidi.analyze(text), 1, #text)
+-- { { index = 1, finish = 4, level = 0 }, { index = 5, finish = 10, level = 1 } }
+
+-- Normalization: one form for text that can be encoded in several ways
+normalization.nfc("e\u{301}") -- "\u{E9}"
+normalization.nfd("\u{E9}") -- "e\u{301}"
+normalization.nfkc("ﬁ①Ａ") -- "fi1A"
+normalization.isNormalized("e\u{301}", "NFC") -- false
+
+-- Case mapping: beyond the ASCII of string.lower and string.upper
+casemap.lower("ΟΔΥΣΣΕΥΣ") -- "οδυσσευς"
+casemap.upper("straße") -- "STRASSE"
+casemap.title("élan vital") -- "Élan Vital"
+casemap.equalsFolded("STRASSE", "straße") -- true
+
+-- Width: columns in a terminal or code editor
+width.width("日本語") -- 6
+width.width("👩‍💻 🇯🇵") -- 5
+width.clusters("a日")
+-- { { segment = "a", index = 1, width = 1 }, { segment = "日", index = 2, width = 2 } }
+
+-- Properties: facts about one code point
+properties.generalCategory(0x41) -- "Lu"
+properties.script(0x0627) -- "Arabic"
+properties.eastAsianWidth(0x4E00) -- "W"
+properties.isEmoji(0x1F600) -- true
 ```
 
 ## Installation
