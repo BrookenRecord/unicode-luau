@@ -30,6 +30,9 @@ end
 for _, file in config.UNICODE_FILES do
 	fetchFile(config.UNICODE_BASE_URL, config.UNICODE_DATA_DIR, file)
 end
+for _, file in config.UNICODE_EMOJI_FILES do
+	fetchFile(config.UNICODE_EMOJI_URL, `{config.UNICODE_DATA_DIR}/emoji`, file)
+end
 for _, file in config.BIDI_REFERENCE_FILES do
 	fetchFile(config.BIDI_REFERENCE_URL, `{config.UNICODE_DATA_DIR}/bidi-reference`, file)
 end

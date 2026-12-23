@@ -3,7 +3,7 @@
 ---
 --- The machine reads a string from its end to its start. The state is what the code points to the right of the current
 --- one have started: a ZWJ sequence, a flag, a ligature. The values and their bits are those of the `WidthInfo` type of
---- Rust's unicode-width crate, version 0.2.2, whose rules this package follows. The bits mean, from the top:
+--- Rust's unicode-width crate, version 0.2.2, whose rules this package follows but for the differences in `README.md`. The bits mean, from the top:
 ---
 --- - `0x8000`: VS16 follows (emoji presentation).
 --- - `0x4000`: VS15 follows (text presentation).
@@ -19,6 +19,8 @@ const states = table.freeze({
 	LINE_FEED = 0x0001,
 
 	EMOJI_MODIFIER = 0x0002,
+	--- An emoji modifier after VS16. The crate has no such state.
+	VS16_EMOJI_MODIFIER = 0x8002,
 	REGIONAL_INDICATOR = 0x0003,
 	SEVERAL_REGIONAL_INDICATOR = 0x0004,
 	EMOJI_PRESENTATION = 0x0005,
@@ -85,6 +87,9 @@ const flags = table.freeze({
 	--- Ligature-transparent, or Canonical_Combining_Class above 1, or decomposes to such code points: does not
 	--- interrupt U+0338 on `<`, `=` or `>` in CJK mode.
 	SOLIDUS_TRANSPARENT = 0x40,
+	--- Emoji, but not a modifier or a regional indicator: an element of a ZWJ sequence, which U+FE0E after it breaks. The
+	--- crate has no such set.
+	ZWJ_ELEMENT = 0x80,
 })
 
 return table.freeze({

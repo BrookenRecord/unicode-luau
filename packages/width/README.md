@@ -10,8 +10,9 @@ How many columns text takes in a monospace grid, such as a terminal, a code edit
 counts bytes and `utf8.len` counts code points, but `日本` takes four columns, `é` written as `e` and a combining accent
 takes one, and `👩‍💻` takes two. Part of [unicode-luau](../../README.md).
 
-- Matches Rust's [unicode-width](https://github.com/unicode-rs/unicode-width) crate, version 0.2.2: its own test cases
-  pass, and it is fuzzed against the crate for every code point and for sequences of them.
+- Follows the rules of Rust's [unicode-width](https://github.com/unicode-rs/unicode-width) crate, version 0.2.2, except
+  where Unicode says otherwise ([the differences](#differences-from-the-crate)). It is fuzzed against the crate for every
+  code point and for sequences of them.
 - Built on East_Asian_Width ([UAX #11](https://www.unicode.org/reports/tr11/tr11-44.html)), emoji presentation
   ([UTS #51](https://www.unicode.org/reports/tr51/tr51-29.html)), zero-width characters and grapheme clusters.
 - Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
@@ -81,9 +82,9 @@ them. Ambiguous letters, such as Greek and Cyrillic, take one column in both.
 ### Strings
 
 - `width.width(text: string): number` and `width.widthCjk(text: string): number`: the width of the text, by the rules
-  of the unicode-width crate. An emoji ZWJ sequence, an emoji with a skin tone modifier, a flag, a keycap or a tag
+  of the unicode-width crate, but for [the differences](#differences-from-the-crate). An emoji ZWJ sequence, an emoji with a skin tone modifier, a flag, a keycap or a tag
   sequence counts as one emoji, two columns wide. A text-style emoji followed by VS16 is wide, and an emoji-style one
-  followed by VS15 is narrow. Arabic Lam-Alef and a few other ligatures count as one character. Control characters
+  followed by VS15 is narrow outside CJK mode. Arabic Lam-Alef and a few other ligatures count as one character. Control characters
   count one column each, and CR LF counts one.
 
 ### Grapheme clusters
@@ -116,14 +117,34 @@ export type ClusterSegment = {
 
 ## Behaviour
 
-- Combining marks, format characters and other default-ignorable code points, Hangul vowel and trailing jamo, and
-  prepended marks take no column. Wide and fullwidth characters and characters with emoji presentation take two.
-- A string's width is not always the sum of its code points' widths: the crate's rules read the string from its end and
-  let a sequence change the width of the code points in it. Each rule is ported as the crate states it, including the
-  CJK-only rules for U+0338 COMBINING LONG SOLIDUS OVERLAY and for variation selectors on quotation marks.
-- Terminals differ, and fonts more so. These rules match what most terminal programs and libraries count, but not
-  every terminal draws every sequence as one character.
+Unicode does not define the width of text in a monospace grid. East_Asian_Width describes characters in East Asian
+typesetting, and UAX #11 leaves terminals to adapt it. These rules are such an adaptation, and terminals and fonts
+differ from it and from each other.
+
+- These take no column: nonspacing and enclosing marks, default-ignorable code points, Hangul vowel and trailing jamo,
+  and prepended letters. U+115F HANGUL CHOSEONG FILLER is ignorable but takes two, because the vowels after it take none.
+- Most spacing marks (General_Category Mc) take one column. Those in Grapheme_Extend take none.
+- Format characters that show take one column: U+0600 to U+0604, U+06DD, U+110BD, U+110CD, U+FFF9 to U+FFFB and U+13430
+  to U+1343F.
+- Wide and fullwidth characters and characters with emoji presentation take two columns.
+- In CJK mode, these take two columns too: characters of East_Asian_Width Ambiguous other than letters and modifier
+  symbols such as `´`, characters of Line_Break AI, and characters that decompose to an ambiguous one and U+0338.
+- VS15 makes an emoji narrow only outside CJK mode. In CJK mode it stays two columns wide.
+- VS1 and VS3 make the quotation marks `‘’“”` narrow in CJK mode, and VS2 makes them wide outside it.
+- Every fully-qualified emoji of `emoji-test.txt` takes two columns. One without a VS16 that it should have can take
+  more: `U+2764 U+200D U+1F525` takes three, because U+2764 alone has text presentation.
+- A string's width is not always the sum of its code points' widths: the rules read the string from its end and let a
+  sequence change the width of the code points in it.
 - No dictionary or locale data: the width of text does not depend on its language.
+
+### Differences from the crate
+
+| Text | Crate | Package | Why |
+| --- | --- | --- | --- |
+| One VS16 between an emoji and a skin tone, `U+261D U+FE0F U+1F3FB` | 4 | 2 | The selector "should be ignored" there ([UTS #51, section 2.4](https://www.unicode.org/reports/tr51/tr51-29.html#Diversity)) |
+| VS15 directly after an emoji in a ZWJ sequence, `U+1F469 U+200D U+1F4BB U+FE0E` in CJK mode | 2 | 4 | It breaks the sequence into separate images (UTS #51, section 2.7.1) |
+| Halfwidth voicing marks U+FF9E and U+FF9F, `ｶﾞ` | 1 | 2 | They are halfwidth characters with a column of their own |
+| `=`, a number such as U+1011B, then U+0338, in CJK mode | 3 | 2 | The crate reads the numeric value of seven numbers as a decomposition, and so lets U+0338 reach `=` |
 
 ## Unicode® version
 

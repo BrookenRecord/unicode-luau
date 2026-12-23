@@ -40,6 +40,10 @@ return {
 		"emoji/emoji-variation-sequences.txt",
 	},
 
+	--- Files that Unicode publishes next to the Unicode Character Database, not in it.
+	UNICODE_EMOJI_URL = "https://www.unicode.org/Public/" .. UNICODE_VERSION .. "/emoji/",
+	UNICODE_EMOJI_FILES = { "emoji-test.txt" },
+
 	--- Unicode's own implementation of the bidirectional algorithm, which `lute run fuzz bidi` compares with.
 	BIDI_REFERENCE_URL = "https://www.unicode.org/Public/PROGRAMS/BidiReferenceC/" .. UNICODE_VERSION .. "/",
 	BIDI_REFERENCE_FILES = {
