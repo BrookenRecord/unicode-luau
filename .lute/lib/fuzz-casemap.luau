@@ -1,11 +1,10 @@
---- The case mapping fuzzer, compared with ICU (`fuzz/icu`). The results are the text in lowercase, uppercase and title
---- case, and its full case folding.
+--- The case mapping fuzzers, compared with ICU (`fuzz/icu`). The results of `casemap` are the text in lowercase and
+--- uppercase, and its full case folding. That of `titlecase` is the text in title case, which depends on words, so only
+--- its inputs leave out the scripts whose words ICU finds with a dictionary.
 
 const casemap = require("@unicode-casemap")
-const casemapData = require("@unicode-casemap/generated/casemap-data")
 const findsWordsWithoutDictionary = require("./dictionary-scripts").findsWordsWithoutDictionary
 const inputs = require("./fuzz-inputs")
-const rangeTable = require("@unicode-core").rangeTable
 
 --- Texts that the rules single out, written out so that every run includes them.
 const CORPUS = {
@@ -13,6 +12,8 @@ const CORPUS = {
 	"stra\u{DF}e \u{1E9E} \u{FB03} \u{149} \u{390} \u{130}",
 	"\u{39F}\u{394}\u{3A5}\u{3A3}\u{3A3}\u{395}\u{3A5}\u{3A3} \u{3A3} \u{391}\u{3A3}'\u{391} \u{391}\u{3A3}^\u{391}",
 	"\u{391}\u{3A3}\u{2B0} \u{2B0}\u{3A3} \u{391}\u{345}\u{3A3}\u{345}",
+	-- Final_Sigma looks past any number of Case_Ignorable characters.
+	"\u{391}\u{301}\u{345}\u{301}\u{3A3} \u{391}\u{3A3}\u{301}\u{345}\u{301}\u{391} \u{301}\u{3A3}",
 	"hello wORLD 'quoted' o'neill 3RD \u{1C6}emal \u{1F80}\u{1FB3}",
 }
 
@@ -49,26 +50,89 @@ const EXTRAS = {
 	0xFB01,
 }
 
---- The pool has one code point for each combination of the flags of a case record. Title case depends on words.
-const function source(): inputs.Source
-	const pool = inputs.representatives(function(codepoint)
-		const value = rangeTable.lookupCategoryWithAscii(casemapData.asciiData, casemapData.rangeData, codepoint)
-		const records = if codepoint % 2 == 0 then casemapData.evenRecords else casemapData.oddRecords
-		return casemapData.recordFlags[records[value + 1]]
-	end, EXTRAS)
-	return { corpus = CORPUS, pool = pool, accepts = findsWordsWithoutDictionary }
+--- Around the code point: a sigma that it may make final or not, and letters that show whether it starts a word.
+const CONTEXTS = {
+	{ "\u{391}", "\u{3A3}" },
+	{ "\u{391}\u{3A3}", "\u{391}" },
+	{ "", "\u{3A3}" },
+	{ "\u{391}\u{3A3}", "" },
+	{ "", "a" },
+	{ "a", "a" },
+}
+
+--- What the rules can tell apart: Cased, Case_Ignorable, which of the simple and full mappings a code point has and,
+--- for title case, its Word_Break class.
+const function kinds(usesWords: boolean): (codepoint: number) -> string
+	const cased = inputs.readValues("DerivedCoreProperties.txt", "Cased")
+	const ignorable = inputs.readValues("DerivedCoreProperties.txt", "Case_Ignorable")
+	const wordBreak = inputs.readValues("auxiliary/WordBreakProperty.txt")
+	const unicodeData = inputs.readUnicodeData()
+	const special = inputs.readValues("SpecialCasing.txt")
+	const folding = inputs.readValues("CaseFolding.txt")
+	return function(codepoint: number): string
+		const parts: { string } = {}
+		const function add(condition: boolean, name: string)
+			if condition then
+				table.insert(parts, name)
+			end
+		end
+		add(cased[codepoint] == "Cased", "cased")
+		add(ignorable[codepoint] == "Case_Ignorable", "ignorable")
+		if const fields = unicodeData[codepoint] then
+			add(fields[12] ~= "", "upper")
+			add(fields[13] ~= "", "lower")
+			add(fields[14] ~= "" and fields[14] ~= fields[12], "title")
+		end
+		add(special[codepoint] ~= nil, "special")
+		add(folding[codepoint] ~= nil, "folds")
+		if usesWords then
+			table.insert(parts, wordBreak[codepoint])
+		end
+		return table.concat(parts, " ")
+	end
 end
 
-const function describe(text: string): { string }
+const function source(isTitleCase: boolean): inputs.Source
+	const kindOf = kinds(isTitleCase)
+	const accepts = if isTitleCase then findsWordsWithoutDictionary() else nil
+	const pool: { number } = {}
+	for _, codepoint in
+		inputs.representatives(function(codepoint)
+			return if accepts and not accepts(codepoint) then "excluded" else kindOf(codepoint)
+		end, EXTRAS)
+	do
+		if accepts == nil or accepts(codepoint) then
+			table.insert(pool, codepoint)
+		end
+	end
 	return {
-		inputs.encodeLine(casemap.lower(text)),
-		inputs.encodeLine(casemap.upper(text)),
-		inputs.encodeLine(casemap.title(text)),
-		inputs.encodeLine(casemap.fold(text)),
+		corpus = CORPUS,
+		kindOf = kindOf,
+		pool = pool,
+		accepts = accepts,
+		sweep = inputs.inContexts(CONTEXTS, " "),
 	}
 end
 
 return table.freeze({
-	source = source,
-	describe = describe,
+	casemap = table.freeze({
+		source = function(): inputs.Source
+			return source(false)
+		end,
+		describe = function(text: string): { string }
+			return {
+				inputs.encodeLine(casemap.lower(text)),
+				inputs.encodeLine(casemap.upper(text)),
+				inputs.encodeLine(casemap.fold(text)),
+			}
+		end,
+	}),
+	titlecase = table.freeze({
+		source = function(): inputs.Source
+			return source(true)
+		end,
+		describe = function(text: string): { string }
+			return { inputs.encodeLine(casemap.title(text)) }
+		end,
+	}),
 })

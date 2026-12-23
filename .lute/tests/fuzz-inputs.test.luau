@@ -54,7 +54,12 @@ test.suite("FuzzRandom", function(suite)
 		const lengths: { [number]: boolean } = {}
 		const seen: { [string]: boolean } = {}
 		local distinct = 0
-		const source: inputs.Source = { corpus = {}, pool = { 0x61, 0x62, 0x63 } }
+		const source: inputs.Source = {
+			corpus = {},
+			pool = { 0x61, 0x62, 0x63 },
+			kindOf = tostring,
+			sweep = utf8.char,
+		}
 		inputs.generate({ mode = "random", count = 1000, maxLen = 16, seed = 7 }, source, function(line)
 			lengths[utf8.len(inputs.decodeLine(line)) or 0] = true
 			if not seen[line] then

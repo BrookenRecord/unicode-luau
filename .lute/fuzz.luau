@@ -2,15 +2,10 @@
 --- same algorithm, on every sequence of representative code points up to `length` long (3 by default), on every code
 --- point, and on random texts. `sweep` leaves the sequences out. A seed repeats the random texts of an earlier run.
 ---
---- `grapheme`, `word`, `sentence`, `line`, `bidi`, `normalization` and `casemap` are compared with ICU (`fuzz/icu`),
---- which needs a C compiler, pkg-config and an ICU with this repository's Unicode version. `width` is compared with
---- Rust's unicode-width crate (`fuzz/width-rust`), whose rules the package follows, and needs `cargo`.
----
---- ICU makes rare mistakes in bidi: after a closing bracket with a mark, for an unmatched PDI in an override, and in text
---- of several paragraphs. So when a bidi text differs from ICU, Rust's unicode-bidi crate (`fuzz/bidi-rust`, needs
---- `cargo`) is asked too, and the text fails unless the crate gives the package's answer. The crate makes other mistakes,
---- for brackets around isolates, so a long random text can meet one of each and fail although the package is right. CI
---- therefore uses a fixed seed for bidi. Every other target must match its reference.
+--- The references are Unicode's own implementation for `bidi` (`fuzz/bidi-reference`), Rust's unicode-width crate for
+--- `width` (`fuzz/width-rust`), whose rules the package follows, and ICU for all others (`fuzz/icu`). `bidi` needs a C
+--- compiler, `width` needs `cargo`, and the others need a C compiler, pkg-config and an ICU with this repository's
+--- Unicode version.
 ---
 --- The references are never changed, corrected or excused to make a run pass. When one differs from a package, find out
 --- from the text of the standard which is right.
@@ -47,14 +42,9 @@ const TARGETS: { [string]: Target } = {
 	line = fuzzLine,
 	bidi = fuzzBidi,
 	normalization = fuzzNormalization,
-	casemap = fuzzCasemap,
+	casemap = fuzzCasemap.casemap,
+	titlecase = fuzzCasemap.titlecase,
 	width = fuzzWidth,
-}
-
---- The Cargo project under `fuzz/` that is asked about texts that differ from the reference, and the arguments
---- that check it against the official test file.
-const SECOND_OPINIONS: { [string]: { project: string, selfCheck: string } } = {
-	bidi = { project = "bidi-rust", selfCheck = "--conformance unicode-data/BidiCharacterTest.txt" },
 }
 
 const args = { ... }
@@ -109,20 +99,25 @@ const function runStep(label: string, callback: () -> ())
 	log(`[fuzz] {label} ok ({formatDuration(elapsed)})`)
 end
 
-const function runCommand(label: string, command: string, cwd: string)
+--- Ends the run. A process that a signal ended has an exit code of 0 too, so callers look at `ok`.
+const function fail(label: string, result: process.ProcessResult, elapsed: number)
+	log(`[fuzz] {label} failed ({result.signal or `exit {result.exitcode}`}) after {formatDuration(elapsed)}`)
+	if result.stdout ~= "" then
+		print(result.stdout)
+	end
+	if result.stderr ~= "" then
+		print(result.stderr)
+	end
+	process.exit(1)
+end
+
+const function runCommand(label: string, command: string, cwd: string): process.ProcessResult
 	log(`[fuzz] {label}: {command}`)
 	const start = os.clock()
 	const result = process.system(command, { cwd = cwd })
 	const elapsed = os.clock() - start
-	if result.exitcode ~= 0 then
-		log(`[fuzz] {label} failed (exit {result.exitcode}) after {formatDuration(elapsed)}`)
-		if result.stdout ~= "" then
-			print(result.stdout)
-		end
-		if result.stderr ~= "" then
-			print(result.stderr)
-		end
-		process.exit(result.exitcode)
+	if not result.ok then
+		fail(label, result, elapsed)
 	end
 	log(`[fuzz] {label} ok ({formatDuration(elapsed)})`)
 	return result
@@ -135,25 +130,17 @@ const function runDiff(label: string, leftPath: string, rightPath: string, diffP
 	const result = process.system(command, { cwd = cwd })
 	const elapsed = os.clock() - start
 
-	if result.exitcode == 0 then
+	if result.ok then
 		log(`[fuzz] {label} match ({formatDuration(elapsed)})`)
 		return true
 	end
-
-	if result.exitcode == 1 then
+	-- diff exits with 1 when the files differ, and with 2 when it could not compare them.
+	if result.exitcode == 1 and result.signal == nil then
 		log(`[fuzz] {label} mismatch ({formatDuration(elapsed)})`)
 		log(`[fuzz] diff saved to {diffPath}`)
 		return false
 	end
-
-	log(`[fuzz] {label} failed (exit {result.exitcode}) after {formatDuration(elapsed)}`)
-	if result.stdout ~= "" then
-		print(result.stdout)
-	end
-	if result.stderr ~= "" then
-		print(result.stderr)
-	end
-	process.exit(result.exitcode)
+	fail(label, result, elapsed)
 	return false
 end
 
@@ -174,11 +161,17 @@ log(`[fuzz] temp dir: {tempDirPath}`)
 log(`[fuzz] exhaustive sequences: {runExhaustive and "yes" or "no"} (maxLen={maxLen})`)
 log(`[fuzz] random texts: seed {seed}`)
 
---- Builds `fuzz/icu` and returns the command that runs it.
+--- Builds the C program of a directory under `fuzz/` and returns its path.
+const function buildProgram(directory: string): string
+	const script = pathString(path.join(rootPath, "fuzz", directory, "build.sh"))
+	const program = pathString(path.join(rootPath, "fuzz", directory, "target", directory))
+	runCommand(`build-{directory}`, `sh {quote(script)} {quote(program)}`, root)
+	return program
+end
+
+--- Returns the command that runs ICU.
 const function buildIcu(): string
-	const script = pathString(path.join(rootPath, "fuzz", "icu", "build.sh"))
-	const program = pathString(path.join(rootPath, "fuzz", "icu", "target", "icu-fuzz"))
-	runCommand("build-icu", `sh {quote(script)} {quote(program)}`, root)
+	const program = buildProgram("icu")
 	const version = string.gsub(runCommand("icu-version", `{quote(program)} --version`, root).stdout, "%s+$", "")
 	if version ~= config.UNICODE_VERSION then
 		log(`[fuzz] this ICU implements Unicode {version}, and the packages {config.UNICODE_VERSION}`)
@@ -192,59 +185,42 @@ const function cargo(project: string): string
 	return `cargo run --quiet --release --manifest-path {quote(manifest)}`
 end
 
-const reference = if targetName == "width" then cargo("width-rust") else buildIcu()
+const reference = if targetName == "width"
+	then cargo("width-rust")
+	elseif targetName == "bidi" then `{quote(buildProgram("bidi-reference"))} {quote(`{config.UNICODE_DATA_DIR}/`)}`
+	else buildIcu()
 const source = target.source()
 
-const function readLines(filePath: string): { string }
-	return string.split(fs.readFileToString(filePath), "\n")
+const function countLines(filePath: string): number
+	const count = tonumber((string.match(runCommand("count", `wc -l < {quote(filePath)}`, root).stdout, "%d+")))
+	return assert(count, "wc prints a number")
 end
 
---- Whether a second reference gives the package's answer for every text where the first does not.
-const function secondOpinionAgrees(casesPath: string, referencePath: string, luauPath: string): boolean
-	const second = SECOND_OPINIONS[targetName]
-	if second == nil then
-		return false
-	end
-	const command = cargo(second.project)
-	const secondPath = pathString(path.join(tempDir, "second-opinion.txt"))
-	runCommand("second-opinion-self-check", `{command} -- {second.selfCheck}`, root)
-	runCommand("second-opinion", `{command} < {quote(casesPath)} > {quote(secondPath)}`, root)
-	const expected, answers = readLines(referencePath), readLines(secondPath)
-	local differing, unsupported = 0, 0
-	for position, line in readLines(luauPath) do
-		if line ~= expected[position] then
-			differing += 1
-			if line ~= answers[position] then
-				unsupported += 1
-				log(`[fuzz] both references differ from the package: {line}`)
-			end
-		end
-	end
-	log(`[fuzz] {differing} texts differ from ICU, and {unsupported} of them from {second.project} too`)
-	return unsupported == 0
-end
-
-const function runCase(mode: Mode)
+const function runCase(mode: Mode): boolean
 	const casesPath = pathString(path.join(tempDir, `cases-{mode}.txt`))
 	const referencePath = pathString(path.join(tempDir, `reference-{mode}.txt`))
 	const luauPath = pathString(path.join(tempDir, `luau-{mode}.txt`))
 	const diffPath = pathString(path.join(tempDir, `diff-{mode}.txt`))
 
 	runStep(`generate-{mode}`, function()
-		const handle = fs.open(casesPath, "w+")
 		const options: inputs.Options = if mode == "exhaustive"
 			then { mode = "exhaustive", maxLen = maxLen }
 			elseif mode == "sweep" then { mode = "sweep" }
 			else { mode = "random", count = RANDOM_TEXTS, maxLen = RANDOM_LENGTH, seed = seed }
-		inputs.generate(options, source, function(line)
-			fs.write(handle, line .. "\n")
+		inputs.writeLines(casesPath, function(writeLine)
+			inputs.generate(options, source, writeLine)
 		end)
-		fs.close(handle)
 	end)
 	log(`[fuzz] {mode} cases: {casesPath}`)
 
 	runCommand(`reference-{mode}`, `{reference} < {quote(casesPath)} > {quote(referencePath)}`, root)
 	log(`[fuzz] {mode} reference output: {referencePath}`)
+	const cases, answers = countLines(casesPath), countLines(referencePath)
+	if cases == 0 or cases ~= answers then
+		log(`[fuzz] {mode}: the reference gave {answers} answers for {cases} texts`)
+		process.exit(1)
+	end
+	log(`[fuzz] {mode}: {cases} texts`)
 
 	runStep(`luau-{mode}`, function()
 		inputs.processFile(casesPath, luauPath, target.describe)
@@ -252,7 +228,6 @@ const function runCase(mode: Mode)
 	log(`[fuzz] {mode} luau output: {luauPath}`)
 
 	return runDiff(mode, referencePath, luauPath, diffPath, root)
-		or secondOpinionAgrees(casesPath, referencePath, luauPath)
 end
 
 local allOk = true
@@ -267,6 +242,7 @@ for _, mode in { "exhaustive", "sweep", "random" } :: { Mode } do
 end
 
 if allOk then
+	fs.removeDirectory(tempDir, { recursive = true })
 	log("[fuzz] all comparisons passed")
 else
 	process.exit(1)

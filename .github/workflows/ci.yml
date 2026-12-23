@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [grapheme, word, sentence, line, bidi, normalization, casemap, width]
+        target: [grapheme, word, sentence, line, bidi, normalization, casemap, titlecase, width]
     env:
       # An ICU with the Unicode version in `.lute/lib/config.luau`. `lute run fuzz` fails with any other.
       ICU_VERSION: "78.3"
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: CompeyDev/setup-rokit@v0.2.2
       - name: Install ICU
-        if: matrix.target != 'width'
+        if: matrix.target != 'bidi' && matrix.target != 'width'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/icu.tgz" \
             "https://github.com/unicode-org/icu/releases/download/release-$ICU_VERSION/icu4c-$ICU_VERSION-Ubuntu22.04-x64.tgz"
@@ -82,11 +82,9 @@ jobs:
           sudo ldconfig
           echo "PKG_CONFIG_PATH=/usr/local/lib/pkgconfig" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
-        if: matrix.target == 'bidi' || matrix.target == 'width'
+        if: matrix.target == 'width'
         with:
-          workspaces: |
-            fuzz/bidi-rust
-            fuzz/width-rust
-      # Bidi has a fixed seed, for the reason that `.lute/fuzz.luau` gives. The others get a new one each time.
+          workspaces: fuzz/width-rust
+      # Each run has a new random seed, which it prints.
       - name: Fuzz
-        run: lute run fuzz ${{ matrix.target }} exhaustive 3 ${{ matrix.target == 'bidi' && '14' || '' }}
+        run: lute run fuzz ${{ matrix.target }} exhaustive 3

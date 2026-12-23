@@ -3,10 +3,10 @@
 --- The results are the text's width, its width in CJK mode, and the width of each code point as `width/cjk`, separated by
 --- spaces, with `-` for a control character.
 
+const config = require("./config")
+const fs = require("@std/fs")
 const inputs = require("./fuzz-inputs")
 const width = require("@unicode-width")
-const widthData = require("@unicode-width/generated/width-data")
-const widthLookup = require("@unicode-width/width").lookup
 
 --- Texts that the rules single out, written out so that every run includes them.
 const CORPUS = {
@@ -79,11 +79,96 @@ const EXTRAS = {
 	0xE007F,
 }
 
---- The pool has the first code point of each kind of the width table.
+--- Around the code point: what the state machine joins with the code points on either side of it.
+const CONTEXTS = {
+	{ "a", "a" },
+	{ "", "\u{FE0F}" },
+	{ "", "\u{FE0E}" },
+	{ "", "\u{1F3FB}" },
+	{ "\u{1F469}\u{200D}", "\u{200D}\u{1F469}" },
+	{ "", "\u{0338}" },
+	{ "\u{0644}", "\u{0627}" },
+	{ "", "\u{0627}" },
+	{ "\u{0644}", "" },
+	{ "=", "\u{0338}" },
+	{ "\u{1F1E6}", "\u{1F1E6}" },
+	{ "\u{5D0}\u{200D}", "\u{200D}\u{5DC}" },
+	{ "\u{17D2}", "\u{2D7F}\u{2D31}" },
+	{ "\u{A4F8}", "" },
+}
+
+--- The code points that start a sequence with `selector` in `emoji-variation-sequences.txt`.
+const function variationBases(selector: string): { [number]: boolean }
+	const bases: { [number]: boolean } = {}
+	const data = fs.readFileToString(`{config.UNICODE_DATA_DIR}/emoji/emoji-variation-sequences.txt`)
+	for base in string.gmatch(data, `(%x+) {selector} *;`) do
+		bases[tonumber(base, 16) or 0] = true
+	end
+	return bases
+end
+
+--- The properties that decide the width of a code point and what it does to its neighbors.
+const function kinds(): (codepoint: number) -> string
+	const eastAsianWidth = inputs.readValues("EastAsianWidth.txt")
+	const lineBreak = inputs.readValues("LineBreak.txt")
+	const generalCategory = inputs.readValues("extracted/DerivedGeneralCategory.txt")
+	const combiningClass = inputs.readValues("extracted/DerivedCombiningClass.txt")
+	const syllable = inputs.readValues("HangulSyllableType.txt")
+	const grapheme = inputs.readValues("auxiliary/GraphemeBreakProperty.txt")
+	const joiningGroup = inputs.readValues("extracted/DerivedJoiningGroup.txt")
+	const joiningType = inputs.readValues("extracted/DerivedJoiningType.txt")
+	const binary: { { [number]: string } } = {}
+	for _, property in { "Default_Ignorable_Code_Point", "Grapheme_Extend" } do
+		table.insert(binary, inputs.readValues("DerivedCoreProperties.txt", property))
+	end
+	for _, property in { "Emoji_Presentation", "Emoji_Modifier", "Emoji_Modifier_Base" } do
+		table.insert(binary, inputs.readValues("emoji/emoji-data.txt", property))
+	end
+	for _, property in { "Prepended_Concatenation_Mark", "Regional_Indicator" } do
+		table.insert(binary, inputs.readValues("PropList.txt", property))
+	end
+	const emojiStyle, textStyle = variationBases("FE0F"), variationBases("FE0E")
+	const NARROW_WHEN_AMBIGUOUS = { Lu = true, Ll = true, Lt = true, Lm = true, Lo = true, Sk = true }
+	const WIDE = { W = true, F = true }
+	return function(codepoint: number): string
+		const parts: { string } = {}
+		const function add(condition: boolean, name: string)
+			if condition then
+				table.insert(parts, name)
+			end
+		end
+		const width, category, class =
+			eastAsianWidth[codepoint], generalCategory[codepoint], tonumber(combiningClass[codepoint]) or 0
+		add(WIDE[width] == true, "wide")
+		add(width == "A" or lineBreak[codepoint] == "AI", "ambiguous")
+		add(NARROW_WHEN_AMBIGUOUS[category] == true, "letter")
+		add(category == "Cc", "control")
+		add(string.sub(category, 1, 1) == "M", "mark")
+		add(class > 0, if class > 1 then "reordered" else "overlay")
+		add(syllable[codepoint] == "V" or syllable[codepoint] == "T", "jamo")
+		add(grapheme[codepoint] == "Prepend", "prepend")
+		add(joiningGroup[codepoint] == "Alef", "alef")
+		add(joiningGroup[codepoint] == "Lam", "lam")
+		add(joiningType[codepoint] == "T", "transparent")
+		add(emojiStyle[codepoint] == true, "emoji style")
+		add(textStyle[codepoint] == true, "text style")
+		for _, values in binary do
+			if const value = values[codepoint] then
+				add(value ~= "No", value)
+			end
+		end
+		return table.concat(parts, " ")
+	end
+end
+
 const function source(): inputs.Source
-	const kinds = inputs.representatives(widthLookup, {})
-	assert(#kinds == #widthData.widths, "every kind of the width table has a code point")
-	return { corpus = CORPUS, pool = inputs.representatives(widthLookup, EXTRAS) }
+	const kindOf = kinds()
+	return {
+		corpus = CORPUS,
+		kindOf = kindOf,
+		pool = inputs.representatives(kindOf, EXTRAS),
+		sweep = inputs.inContexts(CONTEXTS, "\n"),
+	}
 end
 
 const function codepointWidth(value: number?): string

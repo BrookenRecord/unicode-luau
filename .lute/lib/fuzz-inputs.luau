@@ -2,13 +2,20 @@
 ---
 --- Each input line is a base64 text (`-` for the empty text). Each output line is the input line and the results after
 --- it, each after a tab.
+---
+--- What decides the inputs comes from the Unicode files. It must not come from the tables or the code of a package: a
+--- distinction that the package lacks would then be missing from the inputs too, and the mistake would stay hidden.
 
 const base64 = require("@unicode-core").base64
+const config = require("./config")
 const fs = require("@std/fs")
+const parseUcd = require("./parse-ucd")
 
 const MAX_CODEPOINT = 0x10FFFF
 const SURROGATE_START = 0xD800
 const SURROGATE_END = 0xDFFF
+
+const LINES_PER_WRITE = 4096
 
 --- 2^31 - 1, a prime.
 const MODULUS = 2147483647
@@ -30,14 +37,19 @@ export type Random = (limit: number) -> number
 export type Source = {
 	--- Texts that the rules single out, written out so that every run includes them.
 	corpus: { string },
-	--- The code points that exhaustive texts, and most of random ones, are made of.
+	--- What the rules can tell apart, from the Unicode files: code points with the same kind behave alike.
+	kindOf: (codepoint: number) -> string,
+	--- A code point of each kind and some others, which exhaustive texts, and most of random ones, are made of.
 	pool: { number },
 	--- Whether the reference can be compared on texts with this code point. All of them when absent.
 	accepts: ((codepoint: number) -> boolean)?,
-	--- The text that sweeps one code point. The code point alone when absent.
-	sweep: ((codepoint: string) -> string)?,
+	--- The text that sweeps one code point. It gives a different result for every kind of code point, which
+	--- `.lute/tests/fuzz-sweeps.test.luau` checks.
+	sweep: (codepoint: number) -> string,
 	--- The code points of a random text, instead of the usual mix, or nil for the usual mix.
 	randomText: ((random: Random) -> { number }?)?,
+	--- Shortens a text to what the reference can take.
+	clip: ((text: string) -> string)?,
 }
 
 const inputs = {}
@@ -76,6 +88,74 @@ function inputs.eachCodepoint(callback: (codepoint: number) -> ())
 	end
 end
 
+--- The values that a Unicode file gives code points, from its entries and its `@missing` lines. With `property`, reads
+--- only the lines of that property, and a line without a value gives the property's name. The value is the first field
+--- after the property and the code points, or the one that `field` numbers.
+function inputs.readValues(file: string, property: string?, field: number?): { [number]: string }
+	const values: { [number]: string } = {}
+	const data = parseUcd.parse(fs.readFileToString(`{config.UNICODE_DATA_DIR}/{file}`))
+	for _, entries in { data.missing, data.entries } do
+		for _, entry in entries do
+			local value = entry.fields[field or 1]
+			if property then
+				if value ~= property then
+					continue
+				end
+				value = entry.fields[2] or property
+			end
+			for codepoint = entry.from, entry.to do
+				values[codepoint] = value
+			end
+		end
+	end
+	return values
+end
+
+--- The fields of each code point that `UnicodeData.txt` lists by itself. The first is the name.
+function inputs.readUnicodeData(): { [number]: { string } }
+	const values: { [number]: { string } } = {}
+	const data = parseUcd.parse(fs.readFileToString(`{config.UNICODE_DATA_DIR}/UnicodeData.txt`))
+	for _, entry in data.entries do
+		values[entry.from] = entry.fields
+	end
+	return values
+end
+
+--- Every pair of ASCII characters between letters and between digits.
+function inputs.asciiPairs(): { string }
+	const texts: { string } = {}
+	for first = 0, 127 do
+		for second = 0, 127 do
+			const pair = string.char(first, second)
+			table.insert(texts, `a{pair}b 1{pair}2`)
+		end
+	end
+	return texts
+end
+
+--- A sweep text: the code point between the two texts of each context, with a separator after each that keeps the
+--- contexts apart.
+function inputs.inContexts(contexts: { { string } }, separator: string): (codepoint: number) -> string
+	return function(codepoint: number): string
+		const character = utf8.char(codepoint)
+		const parts: { string } = {}
+		for _, context in contexts do
+			table.insert(parts, context[1])
+			table.insert(parts, character)
+			table.insert(parts, context[2])
+			table.insert(parts, separator)
+		end
+		return table.concat(parts)
+	end
+end
+
+--- The corpus and further texts in one list.
+function inputs.concat(first: { string }, second: { string }): { string }
+	const result = table.clone(first)
+	table.move(second, 1, #second, #result + 1, result)
+	return result
+end
+
 --- The first code point with each value of `valueOf`, then the extras that are not among them.
 function inputs.representatives(valueOf: (codepoint: number) -> unknown, extras: { read number }): { number }
 	const seen: { [unknown]: boolean } = {}
@@ -95,7 +175,8 @@ function inputs.representatives(valueOf: (codepoint: number) -> unknown, extras:
 	return result
 end
 
---- One in four code points is of any kind, and the rest come from the pool, so that rare classes meet each other.
+--- One in four code points is of any kind, and the rest come from the pool, so that rare classes meet each other. Now and
+--- then one repeats, for rules that count or that look past a run.
 const function usualMix(random: Random, maxLen: number, source: Source): { number }
 	const accepts = source.accepts
 	const codepoints: { number } = {}
@@ -110,7 +191,10 @@ const function usualMix(random: Random, maxLen: number, source: Source): { numbe
 			end
 			table.insert(codepoints, codepoint)
 		else
-			table.insert(codepoints, source.pool[random(#source.pool)])
+			const codepoint = source.pool[random(#source.pool)]
+			for _ = 1, if random(16) == 1 then random(8) else 1 do
+				table.insert(codepoints, codepoint)
+			end
 		end
 	end
 	return codepoints
@@ -118,8 +202,9 @@ end
 
 --- Writes the input lines of one mode.
 function inputs.generate(options: Options, source: Source, writeLine: (string) -> ())
+	const clip = source.clip
 	const function write(text: string)
-		writeLine(inputs.encodeLine(text))
+		writeLine(inputs.encodeLine(if clip then clip(text) else text))
 	end
 
 	if options.mode == "sweep" then
@@ -127,8 +212,7 @@ function inputs.generate(options: Options, source: Source, writeLine: (string) -
 		const sweep = source.sweep
 		inputs.eachCodepoint(function(codepoint)
 			if accepts == nil or accepts(codepoint) then
-				const character = utf8.char(codepoint)
-				write(if sweep then sweep(character) else character)
+				write(sweep(codepoint))
 			end
 		end)
 		return
@@ -143,7 +227,11 @@ function inputs.generate(options: Options, source: Source, writeLine: (string) -
 		const sequence: { number } = table.create(options.maxLen, 0)
 		const function walk(depth: number, length: number)
 			if depth > length then
-				write(utf8.char(table.unpack(sequence, 1, length)))
+				const text = utf8.char(table.unpack(sequence, 1, length))
+				-- What a shortened text would test is a sequence too.
+				if clip == nil or clip(text) == text then
+					write(text)
+				end
 				return
 			end
 			for _, codepoint in source.pool do
@@ -165,13 +253,34 @@ function inputs.generate(options: Options, source: Source, writeLine: (string) -
 	end
 end
 
+--- Calls `produce` with a function that writes a line to a new file. It writes many lines at a time, because a system call
+--- for each takes longer than the comparison.
+function inputs.writeLines(filePath: string, produce: (writeLine: (line: string) -> ()) -> ())
+	const handle = fs.open(filePath, "w+")
+	const lines: { string } = {}
+	const function flush()
+		if #lines > 0 then
+			fs.write(handle, table.concat(lines, "\n") .. "\n")
+			table.clear(lines)
+		end
+	end
+	produce(function(line)
+		table.insert(lines, line)
+		if #lines == LINES_PER_WRITE then
+			flush()
+		end
+	end)
+	flush()
+	fs.close(handle)
+end
+
 --- Writes the output line of each input line: the line, and after a tab each, what `describe` returns for its text.
 function inputs.processFile(inputPath: string, outputPath: string, describe: (text: string) -> { string })
-	const handle = fs.open(outputPath, "w+")
-	for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
-		fs.write(handle, `{line}\t{table.concat(describe(inputs.decodeLine(line)), "\t")}\n`)
-	end
-	fs.close(handle)
+	inputs.writeLines(outputPath, function(writeLine)
+		for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
+			writeLine(`{line}\t{table.concat(describe(inputs.decodeLine(line)), "\t")}`)
+		end
+	end)
 end
 
 return table.freeze(inputs)

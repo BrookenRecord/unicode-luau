@@ -6,15 +6,10 @@
 //
 // `--version` prints the Unicode version of the ICU library.
 
+#include "../input.h"
 #include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unicode/ubidi.h>
 #include <unicode/ubrk.h>
 #include <unicode/ucasemap.h>
-#include <unicode/uchar.h>
 #include <unicode/unorm2.h>
 #include <unicode/ustring.h>
 #include <unicode/utf16.h>
@@ -27,15 +22,6 @@ static void check(UErrorCode status, const char *what) {
     }
 }
 
-static void *allocate(size_t size) {
-    void *memory = malloc(size > 0 ? size : 1);
-    if (memory == NULL) {
-        fprintf(stderr, "out of memory\n");
-        exit(1);
-    }
-    return memory;
-}
-
 // The text of the current line: UTF-16 for ICU, and for each unit the 1-based byte offset in UTF-8 of the character
 // that it belongs to. `offsets[length]` is the offset after the text.
 typedef struct {
@@ -44,35 +30,9 @@ typedef struct {
     int32_t length;
 } Text;
 
-static int base64Value(char c) {
-    if (c >= 'A' && c <= 'Z') return c - 'A';
-    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
-    if (c >= '0' && c <= '9') return c - '0' + 52;
-    if (c == '+') return 62;
-    if (c == '/') return 63;
-    return -1;
-}
-
 static Text readText(const char *line) {
-    size_t size = strcmp(line, "-") == 0 ? 0 : strlen(line);
-    uint8_t *bytes = allocate(size);
-    int32_t byteCount = 0;
-    uint32_t bits = 0;
-    int bitCount = 0;
-    for (size_t i = 0; i < size && line[i] != '='; i++) {
-        int value = base64Value(line[i]);
-        if (value < 0) {
-            fprintf(stderr, "not base64: %s\n", line);
-            exit(1);
-        }
-        bits = (bits << 6 | (uint32_t)value) & 0xFFFFFF;
-        bitCount += 6;
-        if (bitCount >= 8) {
-            bitCount -= 8;
-            bytes[byteCount++] = (uint8_t)(bits >> bitCount);
-        }
-    }
-
+    int32_t byteCount;
+    uint8_t *bytes = readBytes(line, &byteCount);
     Text text = {allocate((size_t)(byteCount + 1) * sizeof(UChar)), allocate((size_t)(byteCount + 1) * sizeof(int32_t)), 0};
     for (int32_t i = 0; i < byteCount;) {
         int32_t start = i;
@@ -131,22 +91,12 @@ static void setText(UBreakIterator *iterator, Text text) {
     check(status, "ubrk_setText");
 }
 
-// The offset where each segment starts, separated by commas. For words, each offset is followed by `w` if the segment
-// has an Alphabetic character or one of General_Category N, which is how unicode-segmentation defines `isWordLike`.
-static void printSegments(UBreakIterator *iterator, Text text, bool words) {
+// The offset where each segment starts, separated by commas.
+static void printSegments(UBreakIterator *iterator, Text text) {
     setText(iterator, text);
     int32_t start = ubrk_first(iterator);
     for (int32_t end = ubrk_next(iterator); end != UBRK_DONE; start = end, end = ubrk_next(iterator)) {
         printf("%s%d", start > 0 ? "," : "", text.offsets[start]);
-        bool wordLike = false;
-        for (int32_t i = start; words && i < end;) {
-            UChar32 c;
-            U16_NEXT(text.units, i, end, c);
-            wordLike = wordLike || u_hasBinaryProperty(c, UCHAR_ALPHABETIC) || (U_GET_GC_MASK(c) & U_GC_N_MASK) != 0;
-        }
-        if (wordLike) {
-            putchar('w');
-        }
     }
 }
 
@@ -160,59 +110,6 @@ static void printLineBreaks(UBreakIterator *iterator, Text text) {
         bool mandatory = end == text.length || ubrk_getRuleStatus(iterator) >= UBRK_LINE_HARD;
         printf("%s%d%s", separator, text.offsets[end], mandatory ? "!" : "");
         separator = ",";
-    }
-}
-
-static bool removedByX9(UChar32 c) {
-    switch (u_charDirection(c)) {
-        case U_LEFT_TO_RIGHT_EMBEDDING:
-        case U_RIGHT_TO_LEFT_EMBEDDING:
-        case U_LEFT_TO_RIGHT_OVERRIDE:
-        case U_RIGHT_TO_LEFT_OVERRIDE:
-        case U_POP_DIRECTIONAL_FORMAT:
-        case U_BOUNDARY_NEUTRAL:
-            return true;
-        default:
-            return false;
-    }
-}
-
-static UChar32 characterAt(Text text, int32_t unit) {
-    UChar32 c;
-    U16_GET(text.units, 0, unit, text.length, c);
-    return c;
-}
-
-// Each paragraph as `index-finish@level:directions:order`, as `.lute/lib/fuzz-bidi.luau` describes.
-static void printBidi(UBiDi *bidi, UBiDi *line, Text text, UBiDiLevel direction) {
-    UErrorCode status = U_ZERO_ERROR;
-    ubidi_setPara(bidi, text.units, text.length, direction, NULL, &status);
-    check(status, "ubidi_setPara");
-    int32_t count = text.length > 0 ? ubidi_countParagraphs(bidi) : 0;
-    for (int32_t paragraph = 0; paragraph < count; paragraph++) {
-        int32_t start, limit;
-        UBiDiLevel level;
-        ubidi_getParagraphByIndex(bidi, paragraph, &start, &limit, &level, &status);
-        ubidi_setLine(bidi, start, limit, line, &status);
-        const UBiDiLevel *levels = ubidi_getLevels(line, &status);
-        check(status, "ubidi_getLevels");
-        printf("%s%d-%d@%d:", paragraph > 0 ? " " : "", text.offsets[start], text.offsets[limit] - 1, level);
-        for (int32_t unit = start; unit < limit; unit++) {
-            if (unit > start && U16_IS_TRAIL(text.units[unit])) continue;
-            putchar(removedByX9(characterAt(text, unit)) ? 'x' : levels[unit - start] % 2 == 0 ? 'l' : 'r');
-        }
-        putchar(':');
-        int32_t *map = allocate((size_t)(limit - start) * sizeof(int32_t));
-        ubidi_getVisualMap(line, map, &status);
-        check(status, "ubidi_getVisualMap");
-        const char *separator = "";
-        for (int32_t position = 0; position < limit - start; position++) {
-            int32_t unit = start + map[position];
-            if (U16_IS_TRAIL(text.units[unit]) || removedByX9(characterAt(text, unit))) continue;
-            printf("%s%d", separator, text.offsets[unit]);
-            separator = ",";
-        }
-        free(map);
     }
 }
 
@@ -234,18 +131,28 @@ static void printNormalized(Text text) {
     free(result);
 }
 
-// Lowercase, uppercase, title case and full case folding, each for the root locale. U_TITLECASE_ADJUST_TO_CASED is R3 of
-// The Unicode Standard: the first Cased character of each word takes its titlecase mapping.
-static void printCases(UCaseMap *caseMap, Text text) {
+// Title case for the root locale. U_TITLECASE_ADJUST_TO_CASED is R3 of The Unicode Standard: the first Cased character
+// of each word takes its titlecase mapping.
+static void printTitleCase(UCaseMap *caseMap, Text text) {
+    UErrorCode status = U_ZERO_ERROR;
+    UChar *result = allocate((size_t)CAPACITY(text.length) * sizeof(UChar));
+    int32_t length = ucasemap_toTitle(caseMap, result, CAPACITY(text.length), text.units, text.length, &status);
+    check(status, "ucasemap_toTitle");
+    putchar('\t');
+    printText(result, length);
+    free(result);
+}
+
+// Lowercase, uppercase and full case folding, each for the root locale.
+static void printCases(Text text) {
     int32_t capacity = CAPACITY(text.length);
     UChar *result = allocate((size_t)capacity * sizeof(UChar));
-    for (int operation = 0; operation < 4; operation++) {
+    for (int operation = 0; operation < 3; operation++) {
         UErrorCode status = U_ZERO_ERROR;
         int32_t length = 0;
         switch (operation) {
             case 0: length = u_strToLower(result, capacity, text.units, text.length, "", &status); break;
             case 1: length = u_strToUpper(result, capacity, text.units, text.length, "", &status); break;
-            case 2: length = ucasemap_toTitle(caseMap, result, capacity, text.units, text.length, &status); break;
             default: length = u_strFoldCase(result, capacity, text.units, text.length, U_FOLD_CASE_DEFAULT, &status);
         }
         check(status, "case mapping");
@@ -264,19 +171,17 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    enum { GRAPHEME, WORD, SENTENCE, LINE, BIDI, NORMALIZATION, CASEMAP, TARGETS };
-    const char *NAMES[TARGETS] = {"grapheme", "word", "sentence", "line", "bidi", "normalization", "casemap"};
+    enum { GRAPHEME, WORD, SENTENCE, LINE, NORMALIZATION, CASEMAP, TITLECASE, TARGETS };
+    const char *NAMES[TARGETS] = {"grapheme", "word", "sentence", "line", "normalization", "casemap", "titlecase"};
     int kind = 0;
     while (kind < TARGETS && strcmp(target, NAMES[kind]) != 0) kind++;
     if (kind == TARGETS) {
-        fprintf(stderr, "usage: icu-fuzz <grapheme|word|sentence|line|bidi|normalization|casemap|--version>\n");
+        fprintf(stderr, "usage: icu-fuzz <grapheme|word|sentence|line|normalization|casemap|titlecase|--version>\n");
         return 2;
     }
 
     const UBreakIteratorType TYPES[] = {UBRK_CHARACTER, UBRK_WORD, UBRK_SENTENCE, UBRK_LINE};
     UBreakIterator *breaks = kind <= LINE ? openBreaks(TYPES[kind]) : NULL;
-    UBiDi *bidi = ubidi_open();
-    UBiDi *bidiLine = ubidi_open();
     UErrorCode status = U_ZERO_ERROR;
     UCaseMap *caseMap = ucasemap_open("", U_TITLECASE_ADJUST_TO_CASED, &status);
     check(status, "ucasemap_open");
@@ -291,17 +196,10 @@ int main(int argc, char **argv) {
         fputs(line, stdout);
         switch (kind) {
             case NORMALIZATION: printNormalized(text); break;
-            case CASEMAP: printCases(caseMap, text); break;
-            case BIDI: {
-                const UBiDiLevel DIRECTIONS[] = {UBIDI_DEFAULT_LTR, 0, 1};
-                for (int direction = 0; direction < 3; direction++) {
-                    putchar('\t');
-                    printBidi(bidi, bidiLine, text, DIRECTIONS[direction]);
-                }
-                break;
-            }
+            case CASEMAP: printCases(text); break;
+            case TITLECASE: printTitleCase(caseMap, text); break;
             case LINE: putchar('\t'); printLineBreaks(breaks, text); break;
-            default: putchar('\t'); printSegments(breaks, text, kind == WORD);
+            default: putchar('\t'); printSegments(breaks, text);
         }
         putchar('\n');
         free(text.units);

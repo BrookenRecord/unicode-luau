@@ -1,52 +1,80 @@
 --- The segmentation fuzzers: grapheme clusters, words and sentences, compared with ICU (`fuzz/icu`).
 ---
---- The result is the 1-based byte offset of each segment, separated by commas, with `w` after those of word-like ones.
----
---- The pools come from the Unicode files and not from the package's tables, so that a distinction the package does not
---- make is still tried.
+--- The result is the 1-based byte offset of each segment, separated by commas. The tests of the package check
+--- `isWordLike`, which is not a part of UAX #29.
 
-const config = require("./config")
 const findsWordsWithoutDictionary = require("./dictionary-scripts").findsWordsWithoutDictionary
-const fs = require("@std/fs")
 const inputs = require("./fuzz-inputs")
-const parseProperties = require("./parse-properties").parseProperties
 const segmentation = require("@unicode-segmentation")
 
---- The value that a Unicode file gives each code point it lists, of the properties in `only` or of all.
-const function readValues(file: string, only: { string }?): { [number]: string }
-	const values: { [number]: string } = {}
-	const path = `{config.UNICODE_DATA_DIR}/{file}`
-	for value, ranges in parseProperties(fs.readFileToString(path), only) do
-		for _, range in ranges do
-			for codepoint = range.from, range.to do
-				values[codepoint] = value
-			end
+type Kinds = (codepoint: number) -> string
+
+--- The value of a Unicode file and Extended_Pictographic, and for grapheme clusters Indic_Conjunct_Break.
+const function kinds(file: string, usesConjuncts: boolean): Kinds
+	const values = inputs.readValues(file)
+	const pictographic = inputs.readValues("emoji/emoji-data.txt", "Extended_Pictographic")
+	const conjunct = inputs.readValues("DerivedCoreProperties.txt", "InCB")
+	return function(codepoint: number): string
+		const parts = { values[codepoint] }
+		if pictographic[codepoint] == "Extended_Pictographic" then
+			table.insert(parts, "pictographic")
 		end
+		if usesConjuncts and conjunct[codepoint] ~= "None" then
+			table.insert(parts, conjunct[codepoint])
+		end
+		return table.concat(parts, " ")
 	end
-	return values
 end
 
---- One code point for each combination of the values of a Unicode file, Indic_Conjunct_Break, Extended_Pictographic
---- and whether it makes a word word-like.
-const function pool(file: string, accepts: ((number) -> boolean)?, extras: { number }): { number }
-	const values = readValues(file)
-	const conjunct = readValues("DerivedCoreProperties.txt", { "InCB" })
-	const pictographic = readValues("emoji/emoji-data.txt", { "Extended_Pictographic" })
-	const alphabetic = readValues("DerivedCoreProperties.txt", { "Alphabetic" })
+const function pool(kindOf: Kinds, accepts: ((number) -> boolean)?, extras: { number }): { number }
 	const result: { number } = {}
-	const candidates = inputs.representatives(function(codepoint): unknown
-		if accepts and not accepts(codepoint) then
-			return "excluded"
-		end
-		return `{values[codepoint]} {conjunct[codepoint]} {pictographic[codepoint]} {alphabetic[codepoint]}`
-	end, extras)
-	for _, codepoint in candidates do
+	for _, codepoint in
+		inputs.representatives(function(codepoint): string
+			return if accepts and not accepts(codepoint) then "excluded" else kindOf(codepoint)
+		end, extras)
+	do
 		if accepts == nil or accepts(codepoint) then
 			table.insert(result, codepoint)
 		end
 	end
 	return result
 end
+
+--- Around the swept code point. Together the contexts of a target give every class a result of its own.
+const GRAPHEME_CONTEXTS = {
+	{ "\u{A9}", "\u{200D}\u{A9}" },
+	{ "\u{1160}", "\u{11A8}\u{AC00}" },
+	{ "\u{1100}", "\u{200D}" },
+	{ "\u{903}\u{D}", "\u{A}" },
+	{ "\u{600}\u{903}", "\u{1160}" },
+	{ "\u{1100}\u{1F1E6}", "" },
+	{ "\u{915}\u{94D}", "\u{0}" },
+	{ "\u{1160}\u{915}", "\u{915}" },
+	{ "\u{200D}\u{A9}", "\u{A9}\u{600}" },
+	{ "\u{1100}\u{11A8}", "\u{200D}\u{A9}" },
+	{ "\u{915}\u{94D}", "\u{915}\u{1160}" },
+}
+
+const WORD_CONTEXTS = {
+	{ "'\u{3031}", "\u{AD}0" },
+	{ "\u{200D}", "':" },
+	{ "\u{3031}\u{5D0}", "\u{1F1E6}\u{B}" },
+	{ "\u{2139}'", "\u{A}\u{22}" },
+	{ ".\u{D}", " \u{200D}" },
+	{ "\u{AD}", "\u{A9}\u{3031}" },
+	{ "\u{5D0}", "\u{2139}\u{200D}" },
+	{ "0", "0" },
+	{ "\u{5D0}", "\u{5D0}\u{A}" },
+}
+
+const SENTENCE_CONTEXTS = {
+	{ "a!", "\u{22}a" },
+	{ "\u{85}\u{D}", "A" },
+	{ "!.", "\u{A}" },
+	{ "\u{9}\u{AD}", ".A" },
+	{ ".\u{9}", "" },
+	{ ".", "a" },
+}
 
 const GRAPHEME_CORPUS = {
 	"",
@@ -75,24 +103,15 @@ const function offsets(segments: { read { read index: number } }): string
 	return table.concat(result, ",")
 end
 
-const function wordOffsets(text: string): string
-	const result: { string } = {}
-	for position, segment in segmentation.words(text) do
-		result[position] = if segment.isWordLike then `{segment.index}w` else tostring(segment.index)
-	end
-	return table.concat(result, ",")
-end
-
 return table.freeze({
 	grapheme = table.freeze({
 		source = function(): inputs.Source
+			const kindOf = kinds("auxiliary/GraphemeBreakProperty.txt", true)
 			return {
 				corpus = GRAPHEME_CORPUS,
-				pool = pool("auxiliary/GraphemeBreakProperty.txt", nil, { 0x0061, 0x0301, 0x1F469 }),
-				-- Next to a letter, itself, and what each rule joins.
-				sweep = function(c)
-					return `a{c}{c}\u{1F469}\u{200D}{c}\u{915}\u{94D}{c}\u{94D}\u{937}\u{1100}{c}\u{1161}{c}\u{11A8}`
-				end,
+				kindOf = kindOf,
+				pool = pool(kindOf, nil, { 0x0061, 0x0301, 0x1F469 }),
+				sweep = inputs.inContexts(GRAPHEME_CONTEXTS, "\n"),
 			}
 		end,
 		describe = function(text: string): { string }
@@ -101,31 +120,31 @@ return table.freeze({
 	}),
 	word = table.freeze({
 		source = function(): inputs.Source
+			const kindOf = kinds("auxiliary/WordBreakProperty.txt", false)
+			const accepts = findsWordsWithoutDictionary()
 			return {
-				corpus = WORD_CORPUS,
-				pool = pool(
-					"auxiliary/WordBreakProperty.txt",
-					findsWordsWithoutDictionary,
-					{ 0x0020, 0x0061, 0x0301, 0x1F469 }
-				),
-				accepts = findsWordsWithoutDictionary,
-				sweep = function(c)
-					return `a{c}a{c}{c}1{c}1 {c} \u{5D0}{c}\u{5D0}_{c}\u{200D}{c}`
-				end,
+				corpus = inputs.concat(WORD_CORPUS, inputs.asciiPairs()),
+				kindOf = kindOf,
+				pool = pool(kindOf, accepts, { 0x0020, 0x0061, 0x0301, 0x1F469 }),
+				accepts = accepts,
+				sweep = inputs.inContexts(WORD_CONTEXTS, "\n"),
 			}
 		end,
 		describe = function(text: string): { string }
-			return { wordOffsets(text) }
+			return { offsets(segmentation.words(text)) }
 		end,
 	}),
 	sentence = table.freeze({
 		source = function(): inputs.Source
+			const kindOf = inputs.readValues("auxiliary/SentenceBreakProperty.txt")
+			const function sentenceKind(codepoint: number): string
+				return kindOf[codepoint]
+			end
 			return {
 				corpus = SENTENCE_CORPUS,
-				pool = pool("auxiliary/SentenceBreakProperty.txt", nil, { 0x0061, 0x0020 }),
-				sweep = function(c)
-					return `a.{c}A. {c}a! {c}A{c}.{c}B? {c}{c} A`
-				end,
+				kindOf = sentenceKind,
+				pool = pool(sentenceKind, nil, { 0x0061, 0x0020 }),
+				sweep = inputs.inContexts(SENTENCE_CONTEXTS, "\n"),
 			}
 		end,
 		describe = function(text: string): { string }

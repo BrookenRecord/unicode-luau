@@ -1,3 +1,5 @@
 * text=auto eol=lf
 packages/*/src/generated/** linguist-generated
 packages/*/tests/test-data.luau linguist-generated
+# Unicode's own sources, exactly as downloaded.
+unicode-data/bidi-reference/** -text linguist-vendored
