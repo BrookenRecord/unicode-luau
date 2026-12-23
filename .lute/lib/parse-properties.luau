@@ -1,20 +1,6 @@
-const function trim(value: string): string
-	return (value:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+--- Reads a Unicode file and groups its ranges by property value.
 
-const function parseRangeToken(token: string): (number | nil, number | nil)
-	local rangeStart, rangeEnd = token:match("^(%x+)%.%.(%x+)$")
-	if rangeStart == nil then
-		rangeStart = token:match("^(%x+)$")
-		rangeEnd = rangeStart
-	end
-
-	if rangeStart == nil or rangeEnd == nil then
-		return nil, nil
-	end
-
-	return tonumber(rangeStart, 16), tonumber(rangeEnd, 16)
-end
+const parseUcd = require("./parse-ucd")
 
 const function mergeRanges(ranges: { { from: number, to: number } }): { { from: number, to: number } }
 	table.sort(ranges, function(a: { from: number, to: number }, b: { from: number, to: number }): boolean
@@ -60,32 +46,13 @@ const function parseProperties(
 ): { [string]: { { from: number, to: number } } }
 	const props: { [string]: { { from: number, to: number } } } = {}
 
-	for rawLine in data:gmatch("[^\n]+") do
-		local line = rawLine:match("^(.-)#") or rawLine
-		line = trim(line)
-		if line == "" then
-			continue
-		end
-
-		local rangeToken, propToken, valueToken = line:match("^([^;]+);%s*([^;]+);?%s*([^;]*)")
-		if rangeToken == nil or propToken == nil then
-			continue
-		end
-
-		rangeToken = trim(rangeToken)
-		propToken = trim(propToken)
-		valueToken = trim(valueToken or "")
-
-		const rangeStart, rangeEnd = parseRangeToken(rangeToken)
-		if rangeStart == nil or rangeEnd == nil then
-			continue
-		end
-
+	for _, entry in parseUcd.parse(data).entries do
+		const propToken = entry.fields[1]
 		local propKey = propToken
 		local propValue = propToken
-		if valueToken and valueToken ~= "" then
-			propKey = propToken .. "=" .. valueToken
-			propValue = valueToken
+		if const value = entry.fields[2] then
+			propKey = `{propToken}={value}`
+			propValue = value
 		end
 
 		if not isInteresting(interestingProps, propKey, propToken) then
@@ -93,7 +60,7 @@ const function parseProperties(
 		end
 
 		props[propValue] = props[propValue] or {}
-		table.insert(props[propValue], { from = rangeStart, to = rangeEnd })
+		table.insert(props[propValue], { from = entry.from, to = entry.to })
 	end
 
 	for key, ranges in props do

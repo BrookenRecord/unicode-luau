@@ -16,14 +16,6 @@ const function collectWordLike(input: string): { string }
 	return output
 end
 
-const function collectSegments(segments: { types.WordSegment }): { string }
-	const output = table.create<<string>>(#segments)
-	for index, entry in segments do
-		output[index] = entry.segment
-	end
-	return output
-end
-
 test.suite("WordBreakTest", function(suite)
 	for index, entry in testData.word do
 		suite:case(`case_{index}`, function(assert)
@@ -50,11 +42,12 @@ test.suite("WordEdgeCases", function(suite)
 		assert.eq(true, segments[1].isWordLike == false)
 	end)
 
-	suite:case("hebrewQuote", function(assert)
-		const input = "א׳ב"
-		const parts = segmenter.splitWords(input)
-
-		assert.eq(1, #parts)
+	suite:case("hebrewQuotes", function(assert)
+		-- WB7a: a single quote stays with the Hebrew letter before it. WB7b and WB7c: a double quote needs one on each side.
+		assert.eq({ "\u{5D0}'" }, segmenter.splitWords("\u{5D0}'"))
+		assert.eq({ '\u{5D0}"\u{5D1}' }, segmenter.splitWords('\u{5D0}"\u{5D1}'))
+		assert.eq({ "\u{5D0}", '"', "a" }, segmenter.splitWords('\u{5D0}"a'))
+		assert.eq({ "a", '"', "b" }, segmenter.splitWords('a"b'))
 	end)
 
 	suite:case("midNumeric", function(assert)
@@ -64,11 +57,19 @@ test.suite("WordEdgeCases", function(suite)
 		assert.eq(1, #parts)
 	end)
 
-	suite:case("regionalIndicatorPairs", function(assert)
-		const input = utf8.char(0x1F1FA, 0x1F1F8, 0x1F1E8, 0x1F1E6)
-		const parts = segmenter.splitWords(input)
+	-- MidNum and MidNumLet join digits (WB11, WB12), and not letters where they are only MidNum.
+	suite:case("everyAsciiMidNumber", function(assert)
+		for _, mark in { ".", ",", ";", "'" } do
+			assert.eq({ `1{mark}2` }, segmenter.splitWords(`1{mark}2`))
+		end
+		assert.eq({ "1", ":", "2" }, segmenter.splitWords("1:2"))
+		assert.eq({ "a", ";", "b" }, segmenter.splitWords("a;b"))
+		assert.eq({ "a:b" }, segmenter.splitWords("a:b"))
+	end)
 
-		assert.eq(2, #parts)
+	suite:case("regionalIndicatorPairs", function(assert)
+		const first, second = utf8.char(0x1F1FA, 0x1F1F8), utf8.char(0x1F1E8, 0x1F1E6)
+		assert.eq({ first, second }, segmenter.splitWords(first .. second))
 	end)
 
 	suite:case("longRegionalIndicatorChainEven", function(assert)
@@ -238,35 +239,44 @@ test.suite("WordEdgeCases", function(suite)
 	end)
 end)
 
+--- Each word with its offset and whether it is word-like.
+const function describe(segments: { types.WordSegment }): string
+	const parts: { string } = {}
+	for _, entry in segments do
+		table.insert(parts, `{entry.index}{if entry.isWordLike then "w" else ""}:{entry.segment}`)
+	end
+	return table.concat(parts, "|")
+end
+
+-- ASCII text takes a path of its own, which must give what the general path does.
 test.suite("AsciiFastPathParity", function(suite)
-	suite:case("asciiSamples", function(assert)
-		const samples = {
-			"",
-			"Hello, world!",
-			"can't",
-			"e.g.",
-			"var1",
-			"123,456",
-			"foo_bar",
-			"example.com",
-			"127.0.0.1:9090",
-			"Hello!  Next",
-		}
-
-		math.randomseed(12345)
-		for _ = 1, 50 do
-			const length = math.random(0, 40)
-			const buffer = table.create(length)
-			for index = 1, length do
-				buffer[index] = string.char(math.random(0x20, 0x7E))
+	suite:case("every pair between letters, digits and marks", function(assert)
+		for first = 0, 127 do
+			for second = 0, 127 do
+				const pair = string.char(first, second)
+				const text = `a{pair}b {pair}1{pair}2_{pair}`
+				const fast = describe(wordRuntime.wordSegments(text))
+				if fast ~= describe(wordRuntime.wordSegmentsUnicode(text)) then
+					assert.eq(string.format("%02X %02X: %s", first, second, fast), "the general path's words")
+					return
+				end
 			end
-			table.insert(samples, table.concat(buffer))
 		end
+	end)
 
-		for _, sample in samples do
-			const fast = collectSegments(wordRuntime.wordSegments(sample))
-			const slow = collectSegments(wordRuntime.wordSegmentsUnicode(sample))
-			assert.eq(fast, slow)
+	suite:case("random texts", function(assert)
+		local state = 12345
+		const function random(limit: number): number
+			state = state * 48271 % 2147483647
+			return state * limit // 2147483647
+		end
+		for _ = 1, 5000 do
+			const bytes: { string } = {}
+			for _ = 1, random(24) + 1 do
+				table.insert(bytes, string.char(random(128)))
+			end
+			const text = table.concat(bytes)
+			assert.eq(describe(wordRuntime.wordSegments(text)), describe(wordRuntime.wordSegmentsUnicode(text)))
 		end
 	end)
 end)

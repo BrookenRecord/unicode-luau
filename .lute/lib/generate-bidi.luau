@@ -20,13 +20,6 @@ const FLAGS = {
 	{ name = "CLOSE_BRACKET", doc = "Bidi_Paired_Bracket_Type is Close." },
 }
 
---- BD16 pairs brackets by canonical equivalence. Of the paired brackets, only these two have canonical decompositions
---- (singletons, in UnicodeData.txt). That file is not fetched, so they are listed here.
-const CANONICAL_BRACKETS = {
-	{ from = 0x2329, to = 0x3008 },
-	{ from = 0x232A, to = 0x3009 },
-}
-
 const function flagBit(position: number): number
 	return bit32.lshift(1, CLASS_BITS + position - 1)
 end
@@ -101,11 +94,19 @@ const function generate(read: Reader, generatedDirectory: string): { string }
 		values[entry.from + 1] = bit32.bor(values[entry.from + 1], bit)
 		table.insert(pairs, { from = entry.from, to = parseCodepoint(entry.fields[1]) })
 	end
-	for _, canonical in CANONICAL_BRACKETS do
-		const value = values[canonical.from + 1]
-		if bit32.band(value, flagBit(1) + flagBit(2)) == 0 then
-			error(`{hex(canonical.from)} is no longer a paired bracket`, 0)
+
+	-- BD16 pairs brackets by canonical equivalence: a bracket that decomposes to another one matches it.
+	const canonical: { { from: number, to: number } } = {}
+	for _, entry in parseUcd.parse(read("UnicodeData.txt")).entries do
+		const decomposition = entry.fields[5]
+		if
+			bit32.band(values[entry.from + 1], flagBit(1) + flagBit(2)) == 0
+			or decomposition == ""
+			or string.sub(decomposition, 1, 1) == "<"
+		then
+			continue
 		end
+		table.insert(canonical, { from = entry.from, to = parseCodepoint(decomposition) })
 	end
 
 	-- Bidi_Mirroring_Glyph. Code points the file does not list have none.
@@ -146,7 +147,7 @@ const function generate(read: Reader, generatedDirectory: string): { string }
 	renderPairs(body, "pairedBracket", pairs)
 	table.insert(body, "")
 	table.insert(body, "--- The brackets that BD16 matches as a canonically equivalent bracket.")
-	renderPairs(body, "canonicalBracket", table.clone(CANONICAL_BRACKETS))
+	renderPairs(body, "canonicalBracket", canonical)
 	table.insert(body, "")
 	table.insert(body, "--- Bidi_Mirroring_Glyph, for the code points that have one.")
 	renderPairs(body, "mirror", mirrors)

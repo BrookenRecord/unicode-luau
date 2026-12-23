@@ -74,10 +74,11 @@ test.suite("GraphemeEdgeCases", function(suite)
 	end)
 
 	suite:case("regionalIndicatorPairs", function(assert)
-		const input = utf8.char(0x1F1FA, 0x1F1F8, 0x1F1E8, 0x1F1E6)
-		const parts = segmenter.splitGraphemes(input)
-
-		assert.eq(2, #parts)
+		const first, second = utf8.char(0x1F1FA, 0x1F1F8), utf8.char(0x1F1E8, 0x1F1E6)
+		assert.eq({ first, second }, segmenter.splitGraphemes(first .. second))
+		-- A new run counts from its own start.
+		const one = utf8.char(0x1F1FA)
+		assert.eq({ one, "a", first, "a", first, one }, segmenter.splitGraphemes(`{one}a{first}a{first}{one}`))
 	end)
 
 	suite:case("indicConjunct", function(assert)

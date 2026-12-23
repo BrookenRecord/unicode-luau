@@ -62,6 +62,25 @@ test.suite("RangeTable", function(suite)
 		assert.eq(rangeTable.lookupCategoryWithAscii(ascii, packed, 0x1F600), 3)
 	end)
 
+	suite:case("does not change the ranges it packs", function(assert)
+		const ranges = table.freeze(sample())
+		rangeTable.packRanges(ranges)
+		assert.eq(ranges[1].from, 0x61)
+	end)
+
+	suite:case("refuses what a lookup would get wrong", function(assert)
+		const function packs(ranges: { Range }): boolean
+			return (pcall(rangeTable.packRanges, ranges))
+		end
+		assert.eq(packs({ { from = 1, to = 5, category = 1 }, { from = 6, to = 9, category = 2 } }), true)
+		assert.eq(packs({ { from = 1, to = 5, category = 1 }, { from = 5, to = 9, category = 2 } }), false)
+		assert.eq(packs({ { from = 5, to = 1, category = 1 } }), false)
+		assert.eq(packs({ { from = 1, to = 0x110000, category = 1 } }), false)
+		assert.eq(packs({ { from = 1, to = 5, category = 2048 } }), false)
+		const large = rangeTable.packRanges({ { from = 0x41, to = 0x41, category = 256 } })
+		assert.eq((pcall(rangeTable.buildAsciiTable, large, nil)), false)
+	end)
+
 	suite:case("sorts ranges and recognises sorted ones", function(assert)
 		const ranges = sample()
 		assert.eq(rangeTable.rangesAreSorted(ranges), false)

@@ -85,11 +85,11 @@ const function encode(input: buffer): buffer
 	return output
 end
 
+--- Decodes base64 with padding, as `encode` writes it. It does not check its input.
 const function decode(input: buffer): buffer
 	const inputLength = buffer.len(input)
 	const inputChunks = math.ceil(inputLength / 4)
 
-	-- TODO: Support input without padding
 	local inputPadding = 0
 	if inputLength ~= 0 then
 		if buffer.readu8(input, inputLength - 1) == padding then

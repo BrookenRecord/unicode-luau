@@ -31,13 +31,13 @@ const function parseRange(token: string): (number?, number?)
 	return nil, nil
 end
 
-const function parseEntry(text: string, line: number): Entry?
+const function parseEntry(text: string, line: number): Entry
 	const fields: { string } = {}
 	for field in string.gmatch(`{text};`, "([^;]*);") do
 		table.insert(fields, trim(field))
 	end
 	if #fields < 2 or fields[1] == "" then
-		return nil
+		error(`line {line}: "{text}" is not a code point or a range and its fields`, 0)
 	end
 	const from, to = parseRange(fields[1])
 	if from == nil or to == nil then
@@ -55,20 +55,14 @@ const function parse(data: string): File
 		line += 1
 		const missingText = string.match(rawLine, "^#%s*@missing:%s*(.*)$")
 		if missingText then
-			const entry = parseEntry(missingText, line)
-			if entry then
-				table.insert(missing, entry)
-			end
+			table.insert(missing, parseEntry(missingText, line))
 			continue
 		end
 		const text = trim(string.match(rawLine, "^([^#]*)") or "")
 		if text == "" then
 			continue
 		end
-		const entry = parseEntry(text, line)
-		if entry then
-			table.insert(entries, entry)
-		end
+		table.insert(entries, parseEntry(text, line))
 	end
 	return { entries = entries, missing = missing }
 end

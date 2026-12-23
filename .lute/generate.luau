@@ -214,6 +214,28 @@ const function subtractRanges(
 	return output
 end
 
+--- Fails when a break property file has a value that its category list lacks, or lacks one that the list has, as a new
+--- Unicode version may. `elsewhere` names the categories that do not come from the file.
+const function checkCategories(
+	file: string,
+	props: { [string]: { { from: number, to: number } } },
+	categories: { string },
+	elsewhere: { [string]: boolean }
+)
+	const listed: { [string]: boolean } = {}
+	for _, category in categories do
+		listed[category] = true
+		if props[category] == nil and not elsewhere[category] then
+			error(`{file} has no {category}, which the generator lists`, 0)
+		end
+	end
+	for value in props do
+		if not listed[value] then
+			error(`{file} has {value}, which the generator does not list`, 0)
+		end
+	end
+end
+
 const function buildRanges(
 	props: { [string]: { { from: number, to: number } } },
 	categories: { string },
@@ -318,6 +340,13 @@ const function main()
 	const sentenceProps = parseProperties(sentenceData)
 	const derivedCoreProps = parseProperties(derivedCoreData, { "InCB=Consonant", "InCB=Linker", "Alphabetic" })
 	const derivedGeneralProps = parseProperties(derivedGeneralData, { "Nd", "Nl", "No" })
+
+	checkCategories("GraphemeBreakProperty.txt", graphemeProps, GRAPHEME_CATEGORIES, {
+		Any = true,
+		Extended_Pictographic = true,
+	})
+	checkCategories("WordBreakProperty.txt", wordProps, WORD_CATEGORIES, { Any = true })
+	checkCategories("SentenceBreakProperty.txt", sentenceProps, SENTENCE_CATEGORIES, { Any = true })
 
 	if graphemeProps.Control then
 		graphemeProps.Control = filterSurrogates(graphemeProps.Control)

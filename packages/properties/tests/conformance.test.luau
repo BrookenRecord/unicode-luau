@@ -229,8 +229,8 @@ test.suite("PropertiesTables", function(suite)
 	end)
 
 	suite:case("scriptExtensionsDoNotAllocate", function(assert)
-		assert.eq(properties.scriptExtensions(0x41), properties.scriptExtensions(0x42))
-		assert.eq(properties.scriptExtensions(0x0660), properties.scriptExtensions(0x0661))
+		assert.that(rawequal(properties.scriptExtensions(0x41), properties.scriptExtensions(0x42)))
+		assert.that(rawequal(properties.scriptExtensions(0x0660), properties.scriptExtensions(0x0661)))
 	end)
 
 	suite:case("codePointsOutsideTheRangeHaveTheDefaults", function(assert)

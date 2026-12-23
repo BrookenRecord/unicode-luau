@@ -63,6 +63,11 @@ test.suite("FinalSigma", function(suite)
 		assert.eq(casemap.lower("\u{391}\u{345}\u{3A3}"), "\u{3B1}\u{345}\u{3C2}")
 		assert.eq(casemap.lower("\u{391}\u{3A3}\u{345}"), "\u{3B1}\u{3C2}\u{345}")
 		assert.eq(casemap.lower("\u{391}\u{3A3}\u{345}\u{391}"), "\u{3B1}\u{3C3}\u{345}\u{3B1}")
+		-- Any number of Case_Ignorable code points on either side.
+		const marks = string.rep("\u{301}\u{345}", 20)
+		assert.eq(casemap.lower(`\u{391}{marks}\u{3A3}`), `\u{3B1}{marks}\u{3C2}`)
+		assert.eq(casemap.lower(`\u{391}\u{3A3}{marks}`), `\u{3B1}\u{3C2}{marks}`)
+		assert.eq(casemap.lower(`\u{391}\u{3A3}{marks}\u{391}`), `\u{3B1}\u{3C3}{marks}\u{3B1}`)
 		-- U+02B0 MODIFIER LETTER SMALL H is both too.
 		assert.eq(casemap.lower("\u{391}\u{3A3}\u{2B0}"), "\u{3B1}\u{3C2}\u{2B0}")
 		assert.eq(casemap.lower("\u{2B0}\u{3A3}"), "\u{2B0}\u{3C3}")

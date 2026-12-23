@@ -11,6 +11,7 @@ const GIMEL = "\u{5D2}"
 const RLE = "\u{202B}"
 const LRE = "\u{202A}"
 const PDF = "\u{202C}"
+const LRI = "\u{2066}"
 const RLI = "\u{2067}"
 const PDI = "\u{2069}"
 
@@ -95,6 +96,16 @@ test.suite("BracketPairs", function(suite)
 		assert.eq(closingLevel(string.rep("(", 62), "(", ")"), 1)
 		-- The 64th opening bracket ends the search for pairs in the sequence.
 		assert.eq(closingLevel(string.rep("(", 63), "(", ")"), 0)
+	end)
+
+	-- N0 c looks for the strong type nearest before the pair, in the isolating run sequence, so an isolate between them
+	-- does not change it. Here that is ALEF and not `a`, and the pair has only R inside, so it takes R.
+	suite:case("contextAcrossAnIsolate", function(assert)
+		const prefix = `a{ALEF}{LRI}b{PDI}`
+		const text = `{prefix}({ALEF})c`
+		assert.eq(bidi.levelAt(bidi.analyze(text, "ltr"), #text - 1), 1)
+		const nearestIsL = `{ALEF}a{LRI}b{PDI}({ALEF})c`
+		assert.eq(bidi.levelAt(bidi.analyze(nearestIsL, "ltr"), #nearestIsL - 1), 0)
 	end)
 
 	suite:case("canonicalEquivalents", function(assert)

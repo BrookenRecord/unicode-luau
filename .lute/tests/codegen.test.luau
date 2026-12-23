@@ -59,13 +59,20 @@ test.suite("CodegenPipeline", function(suite)
 		assert.eq(buffer.readu8(ascii, (string.byte("A"))), 1)
 	end)
 
-	suite:case("parseTestData", function(assert)
-		const data = readUnicodeFile("auxiliary/GraphemeBreakTest.txt")
-		const cases = parseTests(data)
+	suite:case("parseTestDataReadsEveryCase", function(assert)
+		for _, name in { "Grapheme", "Word", "Sentence", "Line" } do
+			const data = readUnicodeFile(`auxiliary/{name}BreakTest.txt`)
+			assert.eq(#parseTests(data), tonumber(string.match(data, "\n# Lines: (%d+)")))
+		end
+	end)
 
-		assert.that(#cases > 0)
-		assert.that(#cases[1].expected > 0)
-		assert.eq(cases[1].input, table.concat(cases[1].expected))
+	suite:case("parsersRefuseWhatTheyCannotRead", function(assert)
+		assert.eq((pcall(parseTests, "÷ 0061 ÷ 00G1 ÷\n")), false)
+		assert.eq((pcall(parseTests, "÷ D800 ÷\n")), false)
+		assert.eq((pcall(parseProperties, "0041..005A : ALetter\n", nil)), false)
+		assert.eq((pcall(parseProperties, "00G1 ; ALetter\n", nil)), false)
+		assert.eq((pcall(parseProperties, "# @missing: 0000..10FFFF Other\n", nil)), false)
+		assert.eq(parseProperties("0041..005A ; ALetter # comment\n\n").ALetter[1].to, 0x5A)
 	end)
 
 	suite:case("parseTestDataStartingWithNoBreak", function(assert)
@@ -89,7 +96,12 @@ test.suite("CodegenPipeline", function(suite)
 			asciiBuffer = ascii,
 		})
 
-		assert.that(content:find("categories", 1, true) ~= nil)
-		assert.that(content:find("rangeData", 1, true) ~= nil)
+		-- The tables it holds, decoded, are the ones that went in.
+		const encodedRanges = string.match(content, 'rangeData%s*=%s*base64%.decode%(buffer%.fromstring%("([^"]*)"%)%)')
+		const encodedAscii = string.match(content, 'asciiData%s*=%s*base64%.decode%(buffer%.fromstring%("([^"]*)"%)%)')
+		assert.eq(buffer.tostring(base64.decode(buffer.fromstring(encodedRanges or ""))), buffer.tostring(packed))
+		assert.eq(buffer.tostring(base64.decode(buffer.fromstring(encodedAscii or ""))), buffer.tostring(ascii))
+		const any, letter = string.find(content, "Any = 0", 1, true), string.find(content, "ALetter = 1", 1, true)
+		assert.that(any ~= nil and letter ~= nil)
 	end)
 end)
