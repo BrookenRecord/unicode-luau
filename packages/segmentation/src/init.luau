@@ -11,6 +11,9 @@ export type Segment = types.Segment
 export type WordSegment = types.WordSegment
 export type SentenceSegment = types.SentenceSegment
 
+--- The category Any, which numbers that are not code points have too.
+const DEFAULT_CATEGORY = 0
+
 const segmenter = {}
 
 --- Segments text into extended grapheme clusters.
@@ -30,7 +33,7 @@ end
 
 --- Looks up the Grapheme_Cluster_Break category for a codepoint.
 function segmenter.graphemeCategory(codepoint: number): number
-	return core.lookupGraphemeCategory(codepoint)
+	return if codepoint < 0 then DEFAULT_CATEGORY else core.lookupGraphemeCategory(codepoint)
 end
 
 segmenter.GraphemeCategory = graphemeData.categories
@@ -52,7 +55,7 @@ end
 
 --- Looks up the Word_Break category for a codepoint.
 function segmenter.wordCategory(codepoint: number): number
-	return core.lookupWordCategory(codepoint)
+	return if codepoint < 0 then DEFAULT_CATEGORY else core.lookupWordCategory(codepoint)
 end
 
 segmenter.WordCategory = wordData.categories
@@ -74,7 +77,7 @@ end
 
 --- Looks up the Sentence_Break category for a codepoint.
 function segmenter.sentenceCategory(codepoint: number): number
-	return core.lookupSentenceCategory(codepoint)
+	return if codepoint < 0 then DEFAULT_CATEGORY else core.lookupSentenceCategory(codepoint)
 end
 
 segmenter.SentenceCategory = sentenceData.categories

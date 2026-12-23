@@ -21,8 +21,10 @@ UnicodeSegmentation = "brookenrecord/unicode-segmentation@1.1.0"
 
 - The API: the same functions, category tables and types, with the same names. A test pins them, so they change only
   in a major version.
-- The results: the same Unicode version (17.0.0), and the same segments for every input. The conformance tests and the
-  fuzzing against Rust run unchanged.
+- The results: the same Unicode version (17.0.0), and the same segments wherever 1.0.0 followed UAX #29. It did not in a
+  few rare cases: Indic conjuncts with a zero width non-joiner, a spacing mark or a prepended character, or with another
+  mark before the virama, a zero width
+  joiner before a pictographic character in a word, and `isWordLike` for some words with marks.
 - Runtimes: Roblox, Lute and any other Luau runtime.
 - Speed: the same as 1.0.0, within measurement noise, on every benchmark.
 

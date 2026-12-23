@@ -12,9 +12,9 @@ takes one, and `👩‍💻` takes two. Part of [unicode-luau](../../README.md).
 
 - Matches Rust's [unicode-width](https://github.com/unicode-rs/unicode-width) crate, version 0.2.2: its own test cases
   pass, and it is fuzzed against the crate for every code point and for sequences of them.
-- Built on East_Asian_Width ([UAX #11](https://www.unicode.org/reports/tr11/)), emoji presentation
-  ([UTS #51](https://www.unicode.org/reports/tr51/)), zero-width characters and grapheme clusters.
-- Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
+- Built on East_Asian_Width ([UAX #11](https://www.unicode.org/reports/tr11/tr11-44.html)), emoji presentation
+  ([UTS #51](https://www.unicode.org/reports/tr51/tr51-29.html)), zero-width characters and grapheme clusters.
+- Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) and, for widths by cluster,
   [unicode-segmentation](../segmentation/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table, the hot paths are compiled to native code where the
@@ -131,4 +131,4 @@ Unicode® 17.0.0.
 
 ## Runtime compatibility
 
-The package needs `buffer`, `utf8`, `bit32` and the standard `string`, `math` and `table` libraries.
+The package needs a Luau that knows the `const` keyword, which came in release 0.711. It also needs `buffer`, `utf8`, `bit32` and the standard `string`, `math` and `table` libraries.

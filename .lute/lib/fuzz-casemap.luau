@@ -1,45 +1,10 @@
---- Inputs for the case mapping fuzzer, and the Luau side of the comparison with ICU4X (`fuzz/casemap-rust`).
----
---- Each input line is a base64 text (`-` for the empty text). Each output line is the input line and, after a tab
---- each, the text in lowercase, uppercase, title case and full case folding, in base64.
+--- The case mapping fuzzers, compared with ICU (`fuzz/icu`). The results of `casemap` are the text in lowercase and
+--- uppercase, and its full case folding. That of `titlecase` is the text in title case, which depends on words, so only
+--- its inputs leave out the scripts whose words ICU finds with a dictionary.
 
-const base64 = require("@unicode-core").base64
 const casemap = require("@unicode-casemap")
-const casemapData = require("@unicode-casemap/generated/casemap-data")
-const fs = require("@std/fs")
-const rangeTable = require("@unicode-core").rangeTable
-
-const MAX_CODEPOINT = 0x10FFFF
-const SURROGATE_START = 0xD800
-const SURROGATE_END = 0xDFFF
-
-export type Options =
-	{ mode: "exhaustive", maxLen: number }
-	| { mode: "sweep" }
-	| {
-		mode: "random",
-		count: number,
-		maxLen: number,
-		seed: number,
-	}
-
-const function encodeLine(value: string): string
-	if value == "" then
-		return "-"
-	end
-	return buffer.tostring(base64.encode(buffer.fromstring(value)))
-end
-
-const function decodeLine(value: string): string
-	if value == "" or value == "-" then
-		return ""
-	end
-	return buffer.tostring(base64.decode(buffer.fromstring(value)))
-end
-
-const function isSurrogate(codepoint: number): boolean
-	return codepoint >= SURROGATE_START and codepoint <= SURROGATE_END
-end
+const findsWordsWithoutDictionary = require("./dictionary-scripts").findsWordsWithoutDictionary
+const inputs = require("./fuzz-inputs")
 
 --- Texts that the rules single out, written out so that every run includes them.
 const CORPUS = {
@@ -47,6 +12,8 @@ const CORPUS = {
 	"stra\u{DF}e \u{1E9E} \u{FB03} \u{149} \u{390} \u{130}",
 	"\u{39F}\u{394}\u{3A5}\u{3A3}\u{3A3}\u{395}\u{3A5}\u{3A3} \u{3A3} \u{391}\u{3A3}'\u{391} \u{391}\u{3A3}^\u{391}",
 	"\u{391}\u{3A3}\u{2B0} \u{2B0}\u{3A3} \u{391}\u{345}\u{3A3}\u{345}",
+	-- Final_Sigma looks past any number of Case_Ignorable characters.
+	"\u{391}\u{301}\u{345}\u{301}\u{3A3} \u{391}\u{3A3}\u{301}\u{345}\u{301}\u{391} \u{301}\u{3A3}",
 	"hello wORLD 'quoted' o'neill 3RD \u{1C6}emal \u{1F80}\u{1FB3}",
 }
 
@@ -81,119 +48,91 @@ const EXTRAS = {
 	0x1F88,
 	0x2019,
 	0xFB01,
-	0x4E2D,
 }
 
---- One code point for each combination of the flags of a case record, then the extras. Each of the first is the first
---- code point with its flags.
-const function representatives(): { number }
-	const seen: { [number]: boolean } = {}
-	const result: { number } = {}
-	for codepoint = 0, MAX_CODEPOINT do
-		if isSurrogate(codepoint) then
-			continue
-		end
-		const value = rangeTable.lookupCategoryWithAscii(casemapData.asciiData, casemapData.rangeData, codepoint)
-		const record = if codepoint % 2 == 0
-			then casemapData.evenRecords[value + 1]
-			else casemapData.oddRecords[value + 1]
-		const flags = casemapData.recordFlags[record]
-		if not seen[flags] then
-			seen[flags] = true
-			table.insert(result, codepoint)
-		end
-	end
-	for _, codepoint in EXTRAS do
-		if not table.find(result, codepoint) then
-			table.insert(result, codepoint)
-		end
-	end
-	return result
-end
+--- Around the code point: a sigma that it may make final or not, and letters that show whether it starts a word.
+const CONTEXTS = {
+	{ "\u{391}", "\u{3A3}" },
+	{ "\u{391}\u{3A3}", "\u{391}" },
+	{ "", "\u{3A3}" },
+	{ "\u{391}\u{3A3}", "" },
+	{ "", "a" },
+	{ "a", "a" },
+}
 
---- A linear congruential generator, so that a seed gives the same inputs on every machine.
-const function newRandom(seed: number): (number) -> number
-	local state = seed % 2147483648
-	return function(limit: number): number
-		state = (state * 1103515245 + 12345) % 2147483648
-		return state % limit + 1
-	end
-end
-
-const function generate(options: Options, writeLine: (string) -> ())
-	if options.mode == "sweep" then
-		for codepoint = 0, MAX_CODEPOINT do
-			if not isSurrogate(codepoint) then
-				writeLine(encodeLine(utf8.char(codepoint)))
+--- What the rules can tell apart: Cased, Case_Ignorable, which of the simple and full mappings a code point has and,
+--- for title case, its Word_Break class.
+const function kinds(usesWords: boolean): (codepoint: number) -> string
+	const cased = inputs.readValues("DerivedCoreProperties.txt", "Cased")
+	const ignorable = inputs.readValues("DerivedCoreProperties.txt", "Case_Ignorable")
+	const wordBreak = inputs.readValues("auxiliary/WordBreakProperty.txt")
+	const unicodeData = inputs.readUnicodeData()
+	const special = inputs.readValues("SpecialCasing.txt")
+	const folding = inputs.readValues("CaseFolding.txt")
+	return function(codepoint: number): string
+		const parts: { string } = {}
+		const function add(condition: boolean, name: string)
+			if condition then
+				table.insert(parts, name)
 			end
 		end
-		return
-	end
-
-	for _, text in CORPUS do
-		writeLine(encodeLine(text))
-	end
-	const pool = representatives()
-
-	if options.mode == "exhaustive" then
-		-- Every sequence of representatives up to maxLen long.
-		const sequence: { number } = table.create(options.maxLen, 0)
-		const function walk(depth: number, length: number)
-			if depth > length then
-				writeLine(encodeLine(utf8.char(table.unpack(sequence, 1, length))))
-				return
-			end
-			for _, codepoint in pool do
-				sequence[depth] = codepoint
-				walk(depth + 1, length)
-			end
+		add(cased[codepoint] == "Cased", "cased")
+		add(ignorable[codepoint] == "Case_Ignorable", "ignorable")
+		if const fields = unicodeData[codepoint] then
+			add(fields[12] ~= "", "upper")
+			add(fields[13] ~= "", "lower")
+			add(fields[14] ~= "" and fields[14] ~= fields[12], "title")
 		end
-		for length = 1, options.maxLen do
-			walk(1, length)
+		add(special[codepoint] ~= nil, "special")
+		add(folding[codepoint] ~= nil, "folds")
+		if usesWords then
+			table.insert(parts, wordBreak[codepoint])
 		end
-		return
-	end
-
-	-- Random texts, half of them of representatives and extras, so that sigma meets what comes around it, and half of
-	-- code points of any kind.
-	const random = newRandom(options.seed)
-	for _ = 1, options.count do
-		const codepoints: { number } = {}
-		for _ = 1, random(options.maxLen) do
-			if random(2) == 1 then
-				local codepoint = random(MAX_CODEPOINT + 1) - 1
-				while isSurrogate(codepoint) do
-					codepoint = random(MAX_CODEPOINT + 1) - 1
-				end
-				table.insert(codepoints, codepoint)
-			else
-				table.insert(codepoints, pool[random(#pool)])
-			end
-		end
-		writeLine(encodeLine(utf8.char(table.unpack(codepoints))))
+		return table.concat(parts, " ")
 	end
 end
 
-const function processLine(line: string): string
-	const text = decodeLine(line)
-	return `{line}\t{encodeLine(casemap.lower(text))}\t{encodeLine(casemap.upper(text))}\t{encodeLine(
-		casemap.title(text)
-	)}\t{encodeLine(casemap.fold(text))}`
-end
-
-const function processFile(inputPath: string, outputPath: string)
-	const handle = fs.open(outputPath, "w+")
-	for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
-		fs.write(handle, processLine((string.gsub(line, "\r$", ""))) .. "\n")
+const function source(isTitleCase: boolean): inputs.Source
+	const kindOf = kinds(isTitleCase)
+	const accepts = if isTitleCase then findsWordsWithoutDictionary() else nil
+	const pool: { number } = {}
+	for _, codepoint in
+		inputs.representatives(function(codepoint)
+			return if accepts and not accepts(codepoint) then "excluded" else kindOf(codepoint)
+		end, EXTRAS)
+	do
+		if accepts == nil or accepts(codepoint) then
+			table.insert(pool, codepoint)
+		end
 	end
-	fs.close(handle)
+	return {
+		corpus = CORPUS,
+		kindOf = kindOf,
+		pool = pool,
+		accepts = accepts,
+		sweep = inputs.inContexts(CONTEXTS, " "),
+	}
 end
 
 return table.freeze({
-	decodeLine = decodeLine,
-	encodeLine = encodeLine,
-	generate = generate,
-	processFile = processFile,
-	processLine = processLine,
-	representatives = representatives,
+	casemap = table.freeze({
+		source = function(): inputs.Source
+			return source(false)
+		end,
+		describe = function(text: string): { string }
+			return {
+				inputs.encodeLine(casemap.lower(text)),
+				inputs.encodeLine(casemap.upper(text)),
+				inputs.encodeLine(casemap.fold(text)),
+			}
+		end,
+	}),
+	titlecase = table.freeze({
+		source = function(): inputs.Source
+			return source(true)
+		end,
+		describe = function(text: string): { string }
+			return { inputs.encodeLine(casemap.title(text)) }
+		end,
+	}),
 })

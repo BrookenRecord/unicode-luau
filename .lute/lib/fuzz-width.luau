@@ -1,47 +1,12 @@
---- Inputs for the width fuzzer, and the Luau side of the comparison with Rust's unicode-width crate
---- (`fuzz/width-rust`).
+--- The width fuzzer, compared with Rust's unicode-width crate (`fuzz/width-rust`), whose rules the package follows.
 ---
---- Each input line is a base64 text (`-` for the empty text). Each output line is the input line and, after a tab
---- each, the text's width, its width in CJK mode, and the width of each code point as `width/cjk`, separated by
+--- The results are the text's width, its width in CJK mode, and the width of each code point as `width/cjk`, separated by
 --- spaces, with `-` for a control character.
 
-const base64 = require("@unicode-core").base64
+const config = require("./config")
 const fs = require("@std/fs")
+const inputs = require("./fuzz-inputs")
 const width = require("@unicode-width")
-const widthData = require("@unicode-width/generated/width-data")
-const widthLookup = require("@unicode-width/width").lookup
-
-const MAX_CODEPOINT = 0x10FFFF
-const SURROGATE_START = 0xD800
-const SURROGATE_END = 0xDFFF
-
-export type Options =
-	{ mode: "exhaustive", maxLen: number }
-	| { mode: "sweep" }
-	| {
-		mode: "random",
-		count: number,
-		maxLen: number,
-		seed: number,
-	}
-
-const function encodeLine(value: string): string
-	if value == "" then
-		return "-"
-	end
-	return buffer.tostring(base64.encode(buffer.fromstring(value)))
-end
-
-const function decodeLine(value: string): string
-	if value == "" or value == "-" then
-		return ""
-	end
-	return buffer.tostring(base64.decode(buffer.fromstring(value)))
-end
-
-const function isSurrogate(codepoint: number): boolean
-	return codepoint >= SURROGATE_START and codepoint <= SURROGATE_END
-end
 
 --- Texts that the rules single out, written out so that every run includes them.
 const CORPUS = {
@@ -114,121 +79,112 @@ const EXTRAS = {
 	0xE007F,
 }
 
---- The first code point of each kind of the width table, then the extras.
-const function representatives(): { number }
-	const seen: { [number]: boolean } = {}
-	const result: { number } = {}
-	for codepoint = 0, MAX_CODEPOINT do
-		if isSurrogate(codepoint) then
-			continue
-		end
-		const kind = widthLookup(codepoint)
-		if not seen[kind] then
-			seen[kind] = true
-			table.insert(result, codepoint)
-		end
+--- Around the code point: what the state machine joins with the code points on either side of it.
+const CONTEXTS = {
+	{ "a", "a" },
+	{ "", "\u{FE0F}" },
+	{ "", "\u{FE0E}" },
+	{ "", "\u{1F3FB}" },
+	{ "\u{1F469}\u{200D}", "\u{200D}\u{1F469}" },
+	{ "", "\u{0338}" },
+	{ "\u{0644}", "\u{0627}" },
+	{ "", "\u{0627}" },
+	{ "\u{0644}", "" },
+	{ "=", "\u{0338}" },
+	{ "\u{1F1E6}", "\u{1F1E6}" },
+	{ "\u{5D0}\u{200D}", "\u{200D}\u{5DC}" },
+	{ "\u{17D2}", "\u{2D7F}\u{2D31}" },
+	{ "\u{A4F8}", "" },
+}
+
+--- The code points that start a sequence with `selector` in `emoji-variation-sequences.txt`.
+const function variationBases(selector: string): { [number]: boolean }
+	const bases: { [number]: boolean } = {}
+	const data = fs.readFileToString(`{config.UNICODE_DATA_DIR}/emoji/emoji-variation-sequences.txt`)
+	for base in string.gmatch(data, `(%x+) {selector} *;`) do
+		bases[tonumber(base, 16) or 0] = true
 	end
-	assert(#result == #widthData.widths, "every kind of the width table has a code point")
-	for _, codepoint in EXTRAS do
-		if not table.find(result, codepoint) then
-			table.insert(result, codepoint)
-		end
-	end
-	return result
+	return bases
 end
 
---- A linear congruential generator, so that a seed gives the same inputs on every machine.
-const function newRandom(seed: number): (number) -> number
-	local state = seed % 2147483648
-	return function(limit: number): number
-		state = (state * 1103515245 + 12345) % 2147483648
-		return state % limit + 1
+--- The properties that decide the width of a code point and what it does to its neighbors.
+const function kinds(): (codepoint: number) -> string
+	const eastAsianWidth = inputs.readValues("EastAsianWidth.txt")
+	const lineBreak = inputs.readValues("LineBreak.txt")
+	const generalCategory = inputs.readValues("extracted/DerivedGeneralCategory.txt")
+	const combiningClass = inputs.readValues("extracted/DerivedCombiningClass.txt")
+	const syllable = inputs.readValues("HangulSyllableType.txt")
+	const grapheme = inputs.readValues("auxiliary/GraphemeBreakProperty.txt")
+	const joiningGroup = inputs.readValues("extracted/DerivedJoiningGroup.txt")
+	const joiningType = inputs.readValues("extracted/DerivedJoiningType.txt")
+	const binary: { { [number]: string } } = {}
+	for _, property in { "Default_Ignorable_Code_Point", "Grapheme_Extend" } do
+		table.insert(binary, inputs.readValues("DerivedCoreProperties.txt", property))
+	end
+	for _, property in { "Emoji_Presentation", "Emoji_Modifier", "Emoji_Modifier_Base" } do
+		table.insert(binary, inputs.readValues("emoji/emoji-data.txt", property))
+	end
+	for _, property in { "Prepended_Concatenation_Mark", "Regional_Indicator" } do
+		table.insert(binary, inputs.readValues("PropList.txt", property))
+	end
+	const emojiStyle, textStyle = variationBases("FE0F"), variationBases("FE0E")
+	const NARROW_WHEN_AMBIGUOUS = { Lu = true, Ll = true, Lt = true, Lm = true, Lo = true, Sk = true }
+	const WIDE = { W = true, F = true }
+	return function(codepoint: number): string
+		const parts: { string } = {}
+		const function add(condition: boolean, name: string)
+			if condition then
+				table.insert(parts, name)
+			end
+		end
+		const width, category, class =
+			eastAsianWidth[codepoint], generalCategory[codepoint], tonumber(combiningClass[codepoint]) or 0
+		add(WIDE[width] == true, "wide")
+		add(width == "A" or lineBreak[codepoint] == "AI", "ambiguous")
+		add(NARROW_WHEN_AMBIGUOUS[category] == true, "letter")
+		add(category == "Cc", "control")
+		add(string.sub(category, 1, 1) == "M", "mark")
+		add(class > 0, if class > 1 then "reordered" else "overlay")
+		add(syllable[codepoint] == "V" or syllable[codepoint] == "T", "jamo")
+		add(grapheme[codepoint] == "Prepend", "prepend")
+		add(joiningGroup[codepoint] == "Alef", "alef")
+		add(joiningGroup[codepoint] == "Lam", "lam")
+		add(joiningType[codepoint] == "T", "transparent")
+		add(emojiStyle[codepoint] == true, "emoji style")
+		add(textStyle[codepoint] == true, "text style")
+		for _, values in binary do
+			if const value = values[codepoint] then
+				add(value ~= "No", value)
+			end
+		end
+		return table.concat(parts, " ")
 	end
 end
 
-const function generate(options: Options, writeLine: (string) -> ())
-	if options.mode == "sweep" then
-		for codepoint = 0, MAX_CODEPOINT do
-			if not isSurrogate(codepoint) then
-				writeLine(encodeLine(utf8.char(codepoint)))
-			end
-		end
-		return
-	end
-
-	for _, text in CORPUS do
-		writeLine(encodeLine(text))
-	end
-	const pool = representatives()
-
-	if options.mode == "exhaustive" then
-		-- Every sequence of representatives up to maxLen long.
-		const sequence: { number } = table.create(options.maxLen, 0)
-		const function walk(depth: number, length: number)
-			if depth > length then
-				writeLine(encodeLine(utf8.char(table.unpack(sequence, 1, length))))
-				return
-			end
-			for _, codepoint in pool do
-				sequence[depth] = codepoint
-				walk(depth + 1, length)
-			end
-		end
-		for length = 1, options.maxLen do
-			walk(1, length)
-		end
-		return
-	end
-
-	-- Random texts, most of them of representatives and extras, so that sequences form, and some of code points of
-	-- any kind.
-	const random = newRandom(options.seed)
-	for _ = 1, options.count do
-		const codepoints: { number } = {}
-		for _ = 1, random(options.maxLen) do
-			if random(4) == 1 then
-				local codepoint = random(MAX_CODEPOINT + 1) - 1
-				while isSurrogate(codepoint) do
-					codepoint = random(MAX_CODEPOINT + 1) - 1
-				end
-				table.insert(codepoints, codepoint)
-			else
-				table.insert(codepoints, pool[random(#pool)])
-			end
-		end
-		writeLine(encodeLine(utf8.char(table.unpack(codepoints))))
-	end
+const function source(): inputs.Source
+	const kindOf = kinds()
+	return {
+		corpus = CORPUS,
+		kindOf = kindOf,
+		pool = inputs.representatives(kindOf, EXTRAS),
+		sweep = inputs.inContexts(CONTEXTS, "\n"),
+	}
 end
 
 const function codepointWidth(value: number?): string
 	return if value == nil then "-" else tostring(value)
 end
 
-const function processLine(line: string): string
-	const text = decodeLine(line)
+const function describe(text: string): { string }
 	const parts: { string } = {}
 	for _, codepoint in utf8.codes(text) do
-		table.insert(
-			parts,
-			`{codepointWidth(width.codepointWidth(codepoint))}/{codepointWidth(width.codepointWidthCjk(codepoint))}`
-		)
+		const narrow = codepointWidth(width.codepointWidth(codepoint))
+		table.insert(parts, `{narrow}/{codepointWidth(width.codepointWidthCjk(codepoint))}`)
 	end
-	return `{line}\t{width.width(text)}\t{width.widthCjk(text)}\t{table.concat(parts, " ")}`
-end
-
-const function processFile(inputPath: string, outputPath: string)
-	const handle = fs.open(outputPath, "w+")
-	for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
-		fs.write(handle, processLine((string.gsub(line, "\r$", ""))) .. "\n")
-	end
-	fs.close(handle)
+	return { tostring(width.width(text)), tostring(width.widthCjk(text)), table.concat(parts, " ") }
 end
 
 return table.freeze({
-	decodeLine = decodeLine,
-	encodeLine = encodeLine,
-	generate = generate,
-	processFile = processFile,
-	processLine = processLine,
-	representatives = representatives,
+	source = source,
+	describe = describe,
 })

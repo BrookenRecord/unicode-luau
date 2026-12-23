@@ -35,12 +35,12 @@ const function representatives(): { number }
 	return result
 end
 
---- A linear congruential generator, so that the cases are the same on every run.
+--- The MINSTD generator, so that the cases are the same on every run. Products stay exact, below 2^47.
 const function newRandom(seed: number): (number) -> number
 	local state = seed
 	return function(limit: number): number
-		state = (state * 1103515245 + 12345) % 2147483648
-		return state % limit + 1
+		state = state * 48271 % 2147483647
+		return state * limit // 2147483647 + 1
 	end
 end
 

@@ -50,12 +50,22 @@ test.suite("PublicApi", function(suite)
 		assert.eq(normalization.canonicalCombiningClass(0x41), 0)
 	end)
 
-	suite:case("forms agree with normalize", function(assert)
+	suite:case("each form is its own function", function(assert)
+		-- U+030A composes with A, U+FB01 has a compatibility decomposition, and U+AC01 is a Hangul syllable.
 		const text = "A\u{30A}\u{FB01}\u{AC01}"
-		assert.eq(normalization.nfc(text), normalization.normalize(text, "NFC"))
-		assert.eq(normalization.nfd(text), normalization.normalize(text, "NFD"))
-		assert.eq(normalization.nfkc(text), normalization.normalize(text, "NFKC"))
-		assert.eq(normalization.nfkd(text), normalization.normalize(text, "NFKD"))
+		const expected: { [normalization.Form]: string } = {
+			NFC = "\u{C5}\u{FB01}\u{AC01}",
+			NFD = "A\u{30A}\u{FB01}\u{1100}\u{1161}\u{11A8}",
+			NFKC = "\u{C5}fi\u{AC01}",
+			NFKD = "A\u{30A}fi\u{1100}\u{1161}\u{11A8}",
+		}
+		for form, result in expected do
+			assert.eq(normalization.normalize(text, form), result)
+		end
+		assert.eq(normalization.nfc(text), expected.NFC)
+		assert.eq(normalization.nfd(text), expected.NFD)
+		assert.eq(normalization.nfkc(text), expected.NFKC)
+		assert.eq(normalization.nfkd(text), expected.NFKD)
 	end)
 
 	suite:case("rejects an unknown form", function(assert)

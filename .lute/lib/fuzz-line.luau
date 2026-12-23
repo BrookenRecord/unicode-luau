@@ -1,42 +1,10 @@
---- Inputs for the line break fuzzer, and the Luau side of the comparison with ICU4X (`fuzz/line-rust`).
+--- The line break fuzzer, compared with ICU (`fuzz/icu`).
 ---
---- Each input line is a base64 text (`-` for the empty text). Each output line is the input line, a tab, and the
---- 1-based byte offsets of the text's line break opportunities, separated by commas. ICU4X does not report which breaks
---- are mandatory, so only the offsets are compared; `tests/invariants.test.luau` checks the mandatory flags.
+--- The result is the 1-based byte offset of each line break opportunity, separated by commas, with `!` after those that
+--- are mandatory.
 
-const base64 = require("@unicode-core").base64
-const fs = require("@std/fs")
-const lineBreakData = require("@unicode-linebreak/generated/line-break-data")
+const inputs = require("./fuzz-inputs")
 const linebreak = require("@unicode-linebreak")
-const rangeTable = require("@unicode-core").rangeTable
-
-const MAX_CODEPOINT = 0x10FFFF
-const SURROGATE_START = 0xD800
-const SURROGATE_END = 0xDFFF
-
-export type Options =
-	{ mode: "exhaustive", maxLen: number }
-	| { mode: "sweep" }
-	| {
-		mode: "random",
-		count: number,
-		maxLen: number,
-		seed: number,
-	}
-
-const function encodeLine(value: string): string
-	if value == "" then
-		return "-"
-	end
-	return buffer.tostring(base64.encode(buffer.fromstring(value)))
-end
-
-const function decodeLine(value: string): string
-	if value == "" or value == "-" then
-		return ""
-	end
-	return buffer.tostring(base64.decode(buffer.fromstring(value)))
-end
 
 --- Texts that rules single out, written out so that every run includes them.
 const CORPUS = {
@@ -51,113 +19,83 @@ const CORPUS = {
 	"\u{5D0}-a \u{5D0}-\u{5D1} -a x-a \u{2010}b",
 }
 
---- One code point for each distinct value of the line break table, so that every class occurs with every combination
---- of flags that the data has, and the code points that rules name. Each is the first code point with its value.
-const function representatives(): { number }
-	const seen: { [number]: boolean } = {}
-	const result: { number } = {}
-	for codepoint = 0, MAX_CODEPOINT do
-		if codepoint >= SURROGATE_START and codepoint <= SURROGATE_END then
-			continue
-		end
-		const value = rangeTable.lookupCategoryWithAscii(lineBreakData.asciiData, lineBreakData.rangeData, codepoint)
-		if not seen[value] then
-			seen[value] = true
-			table.insert(result, codepoint)
-		end
-	end
-	-- U+25CC is named by LB28a; ZWJ, CR and LF already occur. Common characters make failures easier to read.
-	for _, codepoint in { 0x25CC, 0x0020, 0x0061, 0x0031, 0x002E, 0x0028, 0x0029, 0x0022, 0x002D, 0x0301 } do
-		if not table.find(result, codepoint) then
-			table.insert(result, codepoint)
-		end
-	end
-	return result
-end
+--- U+25CC is named by LB28a; ZWJ, CR and LF already occur. Common characters make failures easier to read.
+const EXTRAS = { 0x25CC, 0x0020, 0x0061, 0x0031, 0x002E, 0x0028, 0x0029, 0x0022, 0x002D, 0x0301 }
 
---- A linear congruential generator, so that a seed gives the same inputs on every machine.
-const function newRandom(seed: number): (number) -> number
-	local state = seed % 2147483648
-	return function(limit: number): number
-		state = (state * 1103515245 + 12345) % 2147483648
-		return state % limit + 1
-	end
-end
+--- Around the swept code point. Together they give every class a result of its own.
+const CONTEXTS = {
+	{ "\u{1B05}\u{1B44}", "" },
+	{ "\u{2024}\u{1B44}", "\u{BB}\u{1100}" },
+	{ "\u{2757}", "\u{1100}\u{2014}" },
+	{ " ", "%" },
+	{ "", "\u{0}\u{1F3FB}" },
+	{ "\u{1100}", "0\u{200B}" },
+	{ "\u{1B50}", "\u{232A}\u{20A9}" },
+	{ "\u{D}", "\u{58A}\u{1F02C}" },
+	{ "-", "\u{A0}" },
+	{ "\u{1F02C}", " \u{3005}" },
+	{ "\u{1F1E6}", "\u{1B44} " },
+	{ "", "\u{5D0}" },
+	{ "\u{AC00}", "\u{A}" },
+	{ ") ", "\u{20A9}" },
+	{ "\u{1B05}\u{1B50}", "" },
+	{ "\u{200D}\u{23E9}", "\u{1160}" },
+	{ "", "\u{1B50}\u{22}" },
+}
 
-const function generate(options: Options, writeLine: (string) -> ())
-	if options.mode == "sweep" then
-		for codepoint = 0, MAX_CODEPOINT do
-			if codepoint < SURROGATE_START or codepoint > SURROGATE_END then
-				writeLine(encodeLine(utf8.char(codepoint)))
-			end
+--- What the rules can tell apart: the class, `$EastAsian` in LB19a and LB30, the initial and final quotation marks of
+--- LB15a and LB15b, and the unassigned pictographs of LB30b.
+const function kinds(): (codepoint: number) -> string
+	const lineBreak = inputs.readValues("LineBreak.txt")
+	const eastAsianWidth = inputs.readValues("EastAsianWidth.txt")
+	const generalCategory = inputs.readValues("extracted/DerivedGeneralCategory.txt")
+	const pictographic = inputs.readValues("emoji/emoji-data.txt", "Extended_Pictographic")
+	return function(codepoint: number): string
+		const class, width, category = lineBreak[codepoint], eastAsianWidth[codepoint], generalCategory[codepoint]
+		const parts = { class }
+		if width == "F" or width == "W" or width == "H" then
+			table.insert(parts, "wide")
 		end
-		return
-	end
-
-	for _, text in CORPUS do
-		writeLine(encodeLine(text))
-	end
-	const pool = representatives()
-
-	if options.mode == "exhaustive" then
-		-- Every sequence of representatives up to maxLen long.
-		const sequence: { number } = table.create(options.maxLen, 0)
-		const function walk(depth: number, length: number)
-			if depth > length then
-				writeLine(encodeLine(utf8.char(table.unpack(sequence, 1, length))))
-				return
-			end
-			for _, codepoint in pool do
-				sequence[depth] = codepoint
-				walk(depth + 1, length)
-			end
+		if class == "QU" and (category == "Pi" or category == "Pf") then
+			table.insert(parts, category)
 		end
-		for length = 1, options.maxLen do
-			walk(1, length)
+		if pictographic[codepoint] == "Extended_Pictographic" and category == "Cn" then
+			table.insert(parts, "unassigned pictographic")
 		end
-		return
-	end
-
-	-- Random texts: mostly representatives, so that rare classes meet each other, and some code points of any kind.
-	const random = newRandom(options.seed)
-	for _ = 1, options.count do
-		const codepoints: { number } = {}
-		for _ = 1, random(options.maxLen) do
-			if random(4) == 1 then
-				local codepoint = random(MAX_CODEPOINT + 1) - 1
-				while codepoint >= SURROGATE_START and codepoint <= SURROGATE_END do
-					codepoint = random(MAX_CODEPOINT + 1) - 1
-				end
-				table.insert(codepoints, codepoint)
-			else
-				table.insert(codepoints, pool[random(#pool)])
-			end
-		end
-		writeLine(encodeLine(utf8.char(table.unpack(codepoints))))
+		return table.concat(parts, " ")
 	end
 end
 
-const function processLine(line: string): string
+const function source(): inputs.Source
+	const kindOf = kinds()
+	-- ICU breaks text of Line_Break SA with a dictionary, which LB1 allows. The package does not, so no input has it.
+	const function accepts(codepoint: number): boolean
+		return string.sub(kindOf(codepoint), 1, 2) ~= "SA"
+	end
+	const pool: { number } = {}
+	for _, codepoint in inputs.representatives(kindOf, EXTRAS) do
+		if accepts(codepoint) then
+			table.insert(pool, codepoint)
+		end
+	end
+	return {
+		corpus = inputs.concat(CORPUS, inputs.asciiPairs()),
+		kindOf = kindOf,
+		pool = pool,
+		accepts = accepts,
+		sweep = inputs.inContexts(CONTEXTS, "\n"),
+	}
+end
+
+const function describe(text: string): { string }
 	const offsets: { string } = {}
-	for index, entry in linebreak.breaks(decodeLine(line)) do
-		offsets[index] = tostring(entry.index)
+	for position, entry in linebreak.breaks(text) do
+		offsets[position] = if entry.isMandatory then `{entry.index}!` else tostring(entry.index)
 	end
-	return `{line}\t{table.concat(offsets, ",")}`
-end
-
-const function processFile(inputPath: string, outputPath: string)
-	const handle = fs.open(outputPath, "w+")
-	for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
-		fs.write(handle, processLine((string.gsub(line, "\r$", ""))) .. "\n")
-	end
-	fs.close(handle)
+	return { table.concat(offsets, ",") }
 end
 
 return table.freeze({
-	decodeLine = decodeLine,
-	encodeLine = encodeLine,
-	generate = generate,
-	processFile = processFile,
-	processLine = processLine,
-	representatives = representatives,
+	source = source,
+	describe = describe,
 })

@@ -122,3 +122,53 @@ test.suite("NormalizationRules", function(suite)
 		assert.eq(nfd(marks), "a" .. string.rep("\u{316}", 500) .. string.rep("\u{301}", 500))
 	end)
 end)
+
+-- The canonical ordering algorithm (D109) sorts a run of marks by combining class and keeps the order within a class.
+test.suite("LongRunsOfMarks", function(suite)
+	suite:case("areInCanonicalOrder", function(assert)
+		-- Marks of the classes 1, 202, 220, 230 and 240, two of each but the last.
+		const MARKS = { 0x0334, 0x0335, 0x0327, 0x0328, 0x0316, 0x0317, 0x0301, 0x0302, 0x0345 }
+		const CLASSES = { 1, 1, 202, 202, 220, 220, 230, 230, 240 }
+		local state = 1
+		for _, length in { 1, 2, 31, 32, 33, 34, 35, 64, 65, 66, 100, 1000 } do
+			for _ = 1, 20 do
+				const text: { string } = {}
+				const byClass: { [number]: string } = {}
+				for position = 1, length do
+					state = state * 48271 % 2147483647
+					const mark = state * #MARKS // 2147483647 + 1
+					text[position] = utf8.char(MARKS[mark])
+					byClass[CLASSES[mark]] = (byClass[CLASSES[mark]] or "") .. text[position]
+				end
+				local expected = ""
+				for _, class in { 1, 202, 220, 230, 240 } do
+					expected ..= byClass[class] or ""
+				end
+				const run = table.concat(text)
+				-- At the start, between starters, and at the end.
+				assert.eq(normalization.nfd(`{run}x{run}y{run}`), `{expected}x{expected}y{expected}`)
+			end
+		end
+	end)
+end)
+
+test.suite("Input", function(suite)
+	suite:case("invalidUtf8AfterTheAnswerIsKnown", function(assert)
+		for _, form in { "NFC", "NFD", "NFKC", "NFKD" } :: { normalization.Form } do
+			for _, start in { "\u{E9}", "\u{958}", "\u{301}\u{316}", "a" } do
+				for _, invalid in { "\xFF", "\x80", "\xE2\x82", "\xED\xA0\x80" } do
+					const text = start .. invalid
+					assert.eq((pcall(normalization.quickCheck, text, form)), false)
+					assert.eq((pcall(normalization.isNormalized, text, form)), false)
+					assert.eq((pcall(normalization.normalize, text, form)), false)
+				end
+			end
+		end
+	end)
+
+	suite:case("combiningClassOutsideTheRange", function(assert)
+		for _, codepoint in { -1, 0x110000, 0x7FFFFFFF } do
+			assert.eq(normalization.canonicalCombiningClass(codepoint), 0)
+		end
+	end)
+end)

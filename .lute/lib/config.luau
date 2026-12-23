@@ -40,6 +40,20 @@ return {
 		"emoji/emoji-variation-sequences.txt",
 	},
 
+	--- Unicode's own implementation of the bidirectional algorithm, which `lute run fuzz bidi` compares with.
+	BIDI_REFERENCE_URL = "https://www.unicode.org/Public/PROGRAMS/BidiReferenceC/" .. UNICODE_VERSION .. "/",
+	BIDI_REFERENCE_FILES = {
+		"ReadMe.txt",
+		"include/bidiref.h",
+		"source/bidiref.c",
+		"source/bidirefp.h",
+		"source/brinput.c",
+		"source/brrule.c",
+		"source/brtable.c",
+		"source/brtest.c",
+		"source/brutils.c",
+	},
+
 	--- The Wally scope every package is published under. Wally accepts only lowercase scopes.
 	WALLY_SCOPE = "brookenrecord",
 	WALLY_REGISTRY = "https://github.com/UpliftGames/wally-index",

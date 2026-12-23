@@ -1,126 +1,50 @@
---- `lute run fuzz [word|line|bidi|normalization|casemap|width] [exhaustive] [length]`: compares the Luau packages with a Rust
---- implementation of the same algorithm, on every sequence of representative code points up to `length` long (5 by
---- default) and on every single code point. `word` compares word boundaries with the `unicode-segmentation` crate
---- (`fuzz/word-rust`), and is the default. `line` compares line break opportunities with ICU4X (`fuzz/line-rust`),
---- after checking ICU4X against LineBreakTest.txt, and adds random texts. `bidi` compares embedding levels and visual
---- order with the `unicode-bidi` crate (`fuzz/bidi-rust`), after checking it against BidiCharacterTest.txt, and adds
---- random texts. `normalization` compares NFC, NFD, NFKC and NFKD with ICU4X (`fuzz/normalization-rust`), after
---- checking ICU4X against NormalizationTest.txt, and adds random texts. `casemap` compares lowercase, uppercase, title
---- case and case folding with ICU4X (`fuzz/casemap-rust`), after checking ICU4X against UnicodeData.txt and
---- CaseFolding.txt, and adds random texts. `width` compares string and code point widths with the `unicode-width` crate
---- (`fuzz/width-rust`), and adds random texts.
+--- `lute run fuzz <target> [exhaustive|sweep] [length] [seed]`: compares a Luau package with another implementation of the
+--- same algorithm, on every sequence of representative code points up to `length` long (3 by default), on every code
+--- point, and on random texts. `sweep` leaves the sequences out. A seed repeats the random texts of an earlier run.
+---
+--- The references are Unicode's own implementation for `bidi` (`fuzz/bidi-reference`), Rust's unicode-width crate for
+--- `width` (`fuzz/width-rust`), whose rules the package follows, and ICU for all others (`fuzz/icu`). `bidi` needs a C
+--- compiler, `width` needs `cargo`, and the others need a C compiler, pkg-config and an ICU with this repository's
+--- Unicode version.
+---
+--- The references are never changed, corrected or excused to make a run pass. When one differs from a package, find out
+--- from the text of the standard which is right.
 
 const fs = require("@std/fs")
 const path = require("@std/path")
 const process = require("@std/process")
 const system = require("@std/system")
 
+const config = require("./lib/config")
 const fuzzBidi = require("./lib/fuzz-bidi")
 const fuzzCasemap = require("./lib/fuzz-casemap")
 const fuzzLine = require("./lib/fuzz-line")
 const fuzzNormalization = require("./lib/fuzz-normalization")
+const fuzzSegmentation = require("./lib/fuzz-segmentation")
 const fuzzWidth = require("./lib/fuzz-width")
-const fuzzWord = require("./lib/fuzz-word")
+const inputs = require("./lib/fuzz-inputs")
 
 type Mode = "exhaustive" | "sweep" | "random"
 
 type Target = {
-	--- The Cargo project under `fuzz/`.
-	manifest: string,
-	generate: (mode: Mode, maxLen: number, seed: number, writeLine: (string) -> ()) -> (),
-	processFile: (inputPath: string, outputPath: string) -> (),
-	--- Arguments for a run of the Rust program that checks it against the official test file, if it has one.
-	selfCheck: { string }?,
-	modes: { Mode },
+	read source: () -> inputs.Source,
+	--- The results of the package for a text.
+	read describe: (text: string) -> { string },
 }
 
+const RANDOM_TEXTS = 100000
+const RANDOM_LENGTH = 16
+
 const TARGETS: { [string]: Target } = {
-	word = {
-		manifest = "word-rust",
-		generate = function(mode, maxLen, _seed, writeLine)
-			if mode == "exhaustive" then
-				fuzzWord.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
-			else
-				fuzzWord.generate({ mode = "sweep" }, writeLine)
-			end
-		end,
-		processFile = fuzzWord.processFile,
-		modes = { "exhaustive", "sweep" },
-	},
-	line = {
-		manifest = "line-rust",
-		generate = function(mode, maxLen, seed, writeLine)
-			if mode == "exhaustive" then
-				fuzzLine.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
-			elseif mode == "sweep" then
-				fuzzLine.generate({ mode = "sweep" }, writeLine)
-			else
-				fuzzLine.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
-			end
-		end,
-		processFile = fuzzLine.processFile,
-		selfCheck = { "--conformance", "unicode-data/auxiliary/LineBreakTest.txt" },
-		modes = { "exhaustive", "sweep", "random" },
-	},
-	bidi = {
-		manifest = "bidi-rust",
-		generate = function(mode, maxLen, seed, writeLine)
-			if mode == "exhaustive" then
-				fuzzBidi.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
-			elseif mode == "sweep" then
-				fuzzBidi.generate({ mode = "sweep" }, writeLine)
-			else
-				fuzzBidi.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
-			end
-		end,
-		processFile = fuzzBidi.processFile,
-		selfCheck = { "--conformance", "unicode-data/BidiCharacterTest.txt" },
-		modes = { "exhaustive", "sweep", "random" },
-	},
-	normalization = {
-		manifest = "normalization-rust",
-		generate = function(mode, maxLen, seed, writeLine)
-			if mode == "exhaustive" then
-				fuzzNormalization.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
-			elseif mode == "sweep" then
-				fuzzNormalization.generate({ mode = "sweep" }, writeLine)
-			else
-				fuzzNormalization.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
-			end
-		end,
-		processFile = fuzzNormalization.processFile,
-		selfCheck = { "--conformance", "unicode-data/NormalizationTest.txt" },
-		modes = { "exhaustive", "sweep", "random" },
-	},
-	casemap = {
-		manifest = "casemap-rust",
-		generate = function(mode, maxLen, seed, writeLine)
-			if mode == "exhaustive" then
-				fuzzCasemap.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
-			elseif mode == "sweep" then
-				fuzzCasemap.generate({ mode = "sweep" }, writeLine)
-			else
-				fuzzCasemap.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
-			end
-		end,
-		processFile = fuzzCasemap.processFile,
-		selfCheck = { "--conformance", "unicode-data" },
-		modes = { "exhaustive", "sweep", "random" },
-	},
-	width = {
-		manifest = "width-rust",
-		generate = function(mode, maxLen, seed, writeLine)
-			if mode == "exhaustive" then
-				fuzzWidth.generate({ mode = "exhaustive", maxLen = maxLen }, writeLine)
-			elseif mode == "sweep" then
-				fuzzWidth.generate({ mode = "sweep" }, writeLine)
-			else
-				fuzzWidth.generate({ mode = "random", count = 20000, maxLen = 16, seed = seed }, writeLine)
-			end
-		end,
-		processFile = fuzzWidth.processFile,
-		modes = { "exhaustive", "sweep", "random" },
-	},
+	grapheme = fuzzSegmentation.grapheme,
+	word = fuzzSegmentation.word,
+	sentence = fuzzSegmentation.sentence,
+	line = fuzzLine,
+	bidi = fuzzBidi,
+	normalization = fuzzNormalization,
+	casemap = fuzzCasemap.casemap,
+	titlecase = fuzzCasemap.titlecase,
+	width = fuzzWidth,
 }
 
 const args = { ... }
@@ -131,27 +55,24 @@ if args[1] == "--" then
 	table.remove(args, 1)
 end
 
-local targetName = "word"
-if args[1] and TARGETS[args[1]] then
-	targetName = table.remove(args, 1) :: string
-end
+const targetName = table.remove(args, 1) or ""
 const target = TARGETS[targetName]
-
-const mode = args[1]
-local maxLen = 5
-local runExhaustive = true
-
-if mode == "sweep" then
-	runExhaustive = false
-else
-	const parsed = tonumber(mode) or tonumber(args[2])
-	if parsed ~= nil then
-		maxLen = parsed
+if target == nil then
+	const names: { string } = {}
+	for name in TARGETS do
+		table.insert(names, name)
 	end
+	table.sort(names)
+	print(`usage: lute run fuzz <{table.concat(names, "|")}> [exhaustive|sweep] [length] [seed]`)
+	process.exit(2)
 end
 
-const seed = os.time()
-math.randomseed(seed)
+local runExhaustive = true
+if args[1] == "sweep" or args[1] == "exhaustive" then
+	runExhaustive = table.remove(args, 1) == "exhaustive"
+end
+const maxLen = tonumber(args[1]) or 3
+const seed = tonumber(args[2]) or os.time()
 
 const function quote(value: string): string
 	return `"{string.gsub(value, '"', '\\"')}"`
@@ -178,20 +99,25 @@ const function runStep(label: string, callback: () -> ())
 	log(`[fuzz] {label} ok ({formatDuration(elapsed)})`)
 end
 
-const function runCommand(label: string, command: string, cwd: string)
+--- Ends the run. A process that a signal ended has an exit code of 0 too, so callers look at `ok`.
+const function fail(label: string, result: process.ProcessResult, elapsed: number)
+	log(`[fuzz] {label} failed ({result.signal or `exit {result.exitcode}`}) after {formatDuration(elapsed)}`)
+	if result.stdout ~= "" then
+		print(result.stdout)
+	end
+	if result.stderr ~= "" then
+		print(result.stderr)
+	end
+	process.exit(1)
+end
+
+const function runCommand(label: string, command: string, cwd: string): process.ProcessResult
 	log(`[fuzz] {label}: {command}`)
 	const start = os.clock()
 	const result = process.system(command, { cwd = cwd })
 	const elapsed = os.clock() - start
-	if result.exitcode ~= 0 then
-		log(`[fuzz] {label} failed (exit {result.exitcode}) after {formatDuration(elapsed)}`)
-		if result.stdout ~= "" then
-			print(result.stdout)
-		end
-		if result.stderr ~= "" then
-			print(result.stderr)
-		end
-		process.exit(result.exitcode)
+	if not result.ok then
+		fail(label, result, elapsed)
 	end
 	log(`[fuzz] {label} ok ({formatDuration(elapsed)})`)
 	return result
@@ -204,32 +130,24 @@ const function runDiff(label: string, leftPath: string, rightPath: string, diffP
 	const result = process.system(command, { cwd = cwd })
 	const elapsed = os.clock() - start
 
-	if result.exitcode == 0 then
+	if result.ok then
 		log(`[fuzz] {label} match ({formatDuration(elapsed)})`)
 		return true
 	end
-
-	if result.exitcode == 1 then
+	-- diff exits with 1 when the files differ, and with 2 when it could not compare them.
+	if result.exitcode == 1 and result.signal == nil then
 		log(`[fuzz] {label} mismatch ({formatDuration(elapsed)})`)
 		log(`[fuzz] diff saved to {diffPath}`)
 		return false
 	end
-
-	log(`[fuzz] {label} failed (exit {result.exitcode}) after {formatDuration(elapsed)}`)
-	if result.stdout ~= "" then
-		print(result.stdout)
-	end
-	if result.stderr ~= "" then
-		print(result.stderr)
-	end
-	process.exit(result.exitcode)
+	fail(label, result, elapsed)
 	return false
 end
 
 const rootPath = process.cwd()
 const root = path.format(rootPath)
 
-const runId = `{os.time()}-{math.random(1000, 9999)}`
+const runId = `{os.time()}-{math.floor(os.clock() * 1000000)}`
 const tempDir = path.join(system.tmpdir(), `unicode-luau-{targetName}-fuzz-{runId}`)
 fs.createDirectory(tempDir, { makeParents = true })
 
@@ -238,52 +156,83 @@ const function pathString(value: path.Path): string
 end
 
 const tempDirPath = pathString(tempDir)
-const manifestPath = pathString(path.join(rootPath, "fuzz", target.manifest, "Cargo.toml"))
 log(`[fuzz] target: {targetName}`)
 log(`[fuzz] temp dir: {tempDirPath}`)
 log(`[fuzz] exhaustive sequences: {runExhaustive and "yes" or "no"} (maxLen={maxLen})`)
-for _, targetMode in target.modes do
-	if targetMode == "random" then
-		log(`[fuzz] random texts: seed {seed}`)
+log(`[fuzz] random texts: seed {seed}`)
+
+--- Builds the C program of a directory under `fuzz/` and returns its path.
+const function buildProgram(directory: string): string
+	const script = pathString(path.join(rootPath, "fuzz", directory, "build.sh"))
+	const program = pathString(path.join(rootPath, "fuzz", directory, "target", directory))
+	runCommand(`build-{directory}`, `sh {quote(script)} {quote(program)}`, root)
+	return program
+end
+
+--- Returns the command that runs ICU.
+const function buildIcu(): string
+	const program = buildProgram("icu")
+	const version = string.gsub(runCommand("icu-version", `{quote(program)} --version`, root).stdout, "%s+$", "")
+	if version ~= config.UNICODE_VERSION then
+		log(`[fuzz] this ICU implements Unicode {version}, and the packages {config.UNICODE_VERSION}`)
+		process.exit(1)
 	end
+	return `{quote(program)} {targetName}`
 end
 
-const cargo = `cargo run --quiet --release --manifest-path {quote(manifestPath)}`
-
-if target.selfCheck then
-	const selfCheck = table.concat(target.selfCheck, " ")
-	runCommand("rust-self-check", `{cargo} -- {selfCheck}`, root)
+const function cargo(project: string): string
+	const manifest = pathString(path.join(rootPath, "fuzz", project, "Cargo.toml"))
+	return `cargo run --quiet --release --manifest-path {quote(manifest)}`
 end
 
-const function runCase(mode: Mode)
+const reference = if targetName == "width"
+	then cargo("width-rust")
+	elseif targetName == "bidi" then `{quote(buildProgram("bidi-reference"))} {quote(`{config.UNICODE_DATA_DIR}/`)}`
+	else buildIcu()
+const source = target.source()
+
+const function countLines(filePath: string): number
+	const count = tonumber((string.match(runCommand("count", `wc -l < {quote(filePath)}`, root).stdout, "%d+")))
+	return assert(count, "wc prints a number")
+end
+
+const function runCase(mode: Mode): boolean
 	const casesPath = pathString(path.join(tempDir, `cases-{mode}.txt`))
-	const rustPath = pathString(path.join(tempDir, `rust-{mode}.txt`))
+	const referencePath = pathString(path.join(tempDir, `reference-{mode}.txt`))
 	const luauPath = pathString(path.join(tempDir, `luau-{mode}.txt`))
 	const diffPath = pathString(path.join(tempDir, `diff-{mode}.txt`))
 
 	runStep(`generate-{mode}`, function()
-		const handle = fs.open(casesPath, "w+")
-		target.generate(mode, maxLen, seed, function(line)
-			fs.write(handle, line .. "\n")
+		const options: inputs.Options = if mode == "exhaustive"
+			then { mode = "exhaustive", maxLen = maxLen }
+			elseif mode == "sweep" then { mode = "sweep" }
+			else { mode = "random", count = RANDOM_TEXTS, maxLen = RANDOM_LENGTH, seed = seed }
+		inputs.writeLines(casesPath, function(writeLine)
+			inputs.generate(options, source, writeLine)
 		end)
-		fs.close(handle)
 	end)
 	log(`[fuzz] {mode} cases: {casesPath}`)
 
-	runCommand(`rust-{mode}`, `{cargo} < {quote(casesPath)} > {quote(rustPath)}`, root)
-	log(`[fuzz] {mode} rust output: {rustPath}`)
+	runCommand(`reference-{mode}`, `{reference} < {quote(casesPath)} > {quote(referencePath)}`, root)
+	log(`[fuzz] {mode} reference output: {referencePath}`)
+	const cases, answers = countLines(casesPath), countLines(referencePath)
+	if cases == 0 or cases ~= answers then
+		log(`[fuzz] {mode}: the reference gave {answers} answers for {cases} texts`)
+		process.exit(1)
+	end
+	log(`[fuzz] {mode}: {cases} texts`)
 
 	runStep(`luau-{mode}`, function()
-		target.processFile(casesPath, luauPath)
+		inputs.processFile(casesPath, luauPath, target.describe)
 	end)
 	log(`[fuzz] {mode} luau output: {luauPath}`)
 
-	return runDiff(mode, rustPath, luauPath, diffPath, root)
+	return runDiff(mode, referencePath, luauPath, diffPath, root)
 end
 
 local allOk = true
 
-for _, mode in target.modes do
+for _, mode in { "exhaustive", "sweep", "random" } :: { Mode } do
 	if mode == "exhaustive" and not runExhaustive then
 		continue
 	end
@@ -293,7 +242,8 @@ for _, mode in target.modes do
 end
 
 if allOk then
-	log("[fuzz] all comparisons matched")
+	fs.removeDirectory(tempDir, { recursive = true })
+	log("[fuzz] all comparisons passed")
 else
 	process.exit(1)
 end

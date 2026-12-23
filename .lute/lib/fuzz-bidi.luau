@@ -1,82 +1,33 @@
---- Inputs for the bidi fuzzer, and the Luau side of the comparison with the `unicode-bidi` crate (`fuzz/bidi-rust`).
+--- The bidi fuzzer, compared with Unicode's reference implementation of UAX #9 (`fuzz/bidi-reference`).
 ---
---- Each input line is a base64 text (`-` for the empty text). Each output line is the input line and, after a tab
---- each, how the text resolves with the paragraph direction auto, left to right and right to left. Each paragraph
---- prints as `index-finish@level:levels:order`, laid out as one line: the level of each character after rule L1, and
---- the byte offset of each character from left to right, without the characters that rule X9 removes.
+--- The results are how the text resolves as one paragraph with the paragraph direction auto, left to right and right to
+--- left: `level;levels` as in BidiCharacterTest.txt, with `x` for the characters that rule X9 removes. The first also has
+--- `;order`.
 ---
---- This package treats CR LF as one paragraph separator, and `unicode-bidi` as two, so no input has CR before LF.
+--- The reference takes one paragraph of up to 200 code points. The tests of the package check that each paragraph of a
+--- longer text resolves as it does alone.
 
-const base64 = require("@unicode-core").base64
 const bidi = require("@unicode-bidi")
-const bidiData = require("@unicode-bidi/generated/bidi-data")
-const fs = require("@std/fs")
-const rangeTable = require("@unicode-core").rangeTable
-
-const MAX_CODEPOINT = 0x10FFFF
-const SURROGATE_START = 0xD800
-const SURROGATE_END = 0xDFFF
-const CR = 0x000D
-const LF = 0x000A
-
-export type Options =
-	{ mode: "exhaustive", maxLen: number }
-	| { mode: "sweep" }
-	| {
-		mode: "random",
-		count: number,
-		maxLen: number,
-		seed: number,
-	}
-
-const function encodeLine(value: string): string
-	if value == "" then
-		return "-"
-	end
-	return buffer.tostring(base64.encode(buffer.fromstring(value)))
-end
-
-const function decodeLine(value: string): string
-	if value == "" or value == "-" then
-		return ""
-	end
-	return buffer.tostring(base64.decode(buffer.fromstring(value)))
-end
+const inputs = require("./fuzz-inputs")
 
 --- Texts that rules single out, written out so that every run includes them.
 const CORPUS = {
-	"",
 	"abc \u{5D0}\u{5D1}\u{5D2} 123 (\u{5D3}) [x]",
 	"\u{627}\u{644} 12.5% \u{661}\u{662}/\u{663} $-4,5 e+3",
 	"a\u{202B}b\u{202A}c\u{202C}d\u{202E}e\u{202D}f\u{202C}\u{202C}g",
 	"\u{5D0} \u{2066}a\u{2067}b\u{2068}\u{5D1}c\u{2069}d\u{2069}e\u{2069}\u{2069} \u{2068}",
 	"\u{5D0}\u{2329}b\u{3009}\u{300}c (\u{5D1}\u{200D}\u{301}) ",
-	"\u{5D0}\tb c\u{2029}d \u{5D1}\n\u{5D2} ",
+	"\u{5D0}\tb c \u{2029}",
+	-- BD16: a 64th open bracket leaves the sequence without pairs, also without those found before.
+	`\u{5D0}(\u{5D1})a{string.rep(
+		"(",
+		63
+	)}`,
+	`\u{5D0}(\u{5D1})a{string.rep("(", 64)}`,
 }
 
---- One code point for each distinct value of the bidi table, so that every class occurs with every bracket flag that
---- the data has, and characters whose brackets pair. Each is the first code point with its value.
-const function representatives(): { number }
-	const seen: { [number]: boolean } = {}
-	const result: { number } = {}
-	for codepoint = 0, MAX_CODEPOINT do
-		if codepoint >= SURROGATE_START and codepoint <= SURROGATE_END then
-			continue
-		end
-		const value = rangeTable.lookupCategoryWithAscii(bidiData.asciiData, bidiData.rangeData, codepoint)
-		if not seen[value] then
-			seen[value] = true
-			table.insert(result, codepoint)
-		end
-	end
-	-- Pairs for N0, a canonically equivalent closing bracket, and common characters that make failures easier to read.
-	for _, codepoint in { 0x0028, 0x0029, 0x005B, 0x005D, 0x3009, 0x0020, 0x0061, 0x05D0, 0x0031 } do
-		if not table.find(result, codepoint) then
-			table.insert(result, codepoint)
-		end
-	end
-	return result
-end
+--- Pairs for N0, a canonically equivalent closing bracket, and common characters that make failures easier to read.
+const EXTRAS = { 0x0028, 0x0029, 0x005B, 0x005D, 0x3009, 0x0020, 0x0061, 0x05D0, 0x0031 }
 
 --- Explicit formatting characters and brackets, for random texts deep enough to reach the limits of the embedding and
 --- bracket stacks.
@@ -103,134 +54,159 @@ const DEEP_POOL = {
 	0x0300,
 }
 
---- A linear congruential generator, so that a seed gives the same inputs on every machine.
-const function newRandom(seed: number): (number) -> number
-	local state = seed % 2147483648
-	return function(limit: number): number
-		state = (state * 1103515245 + 12345) % 2147483648
-		return state % limit + 1
+--- The `@missing` lines give long value names.
+const SHORT_NAMES: { [string]: string } = {
+	Left_To_Right = "L",
+	Right_To_Left = "R",
+	Arabic_Letter = "AL",
+	European_Terminator = "ET",
+}
+
+--- Around the swept code point. Together they give every class a result of its own.
+const CONTEXTS = {
+	{ "\u{9}", "\u{600}\u{608}" },
+	{ "\u{2067}", "0" },
+	{ "#0", "\u{2069}\u{2069}" },
+	{ ")\u{202B}", "" },
+	{ "0\u{0}", "0," },
+	{ "(A", "A" },
+	-- L1 resets whitespace before a tab.
+	{ "\u{202B}A", "\t" },
+	{ "\u{600}", "\u{600}\u{202C}" },
+}
+
+--- The reference reads no more than this.
+const MAX_LENGTH = 200
+
+--- One random text in ten is long and made of explicit formatting characters and brackets. One in twenty has a run of
+--- about as many open brackets as the bracket stack holds.
+const function randomText(random: inputs.Random): { number }?
+	const kind = random(20)
+	if kind > 3 then
+		return nil
 	end
+	const codepoints: { number } = {}
+	const function deep(count: number)
+		for _ = 1, count do
+			table.insert(codepoints, DEEP_POOL[random(#DEEP_POOL)])
+		end
+	end
+	if kind > 1 then
+		deep(random(MAX_LENGTH))
+		return codepoints
+	end
+	const bracket = if random(2) == 1 then 0x0028 else 0x005B
+	deep(random(20))
+	for _ = 1, 50 + random(20) do
+		table.insert(codepoints, bracket)
+	end
+	deep(random(20))
+	return codepoints
 end
 
---- The text of the code points, with no CR before an LF.
-const function textOf(codepoints: { number }): string
-	for index = 2, #codepoints do
-		if codepoints[index] == LF and codepoints[index - 1] == CR then
-			codepoints[index - 1] = LF
-		end
-	end
-	return utf8.char(table.unpack(codepoints))
-end
-
-const function generate(options: Options, writeLine: (string) -> ())
-	if options.mode == "sweep" then
-		for codepoint = 0, MAX_CODEPOINT do
-			if codepoint < SURROGATE_START or codepoint > SURROGATE_END then
-				writeLine(encodeLine(utf8.char(codepoint)))
-			end
-		end
-		return
-	end
-
-	for _, text in CORPUS do
-		writeLine(encodeLine(text))
-	end
-	const pool = representatives()
-
-	if options.mode == "exhaustive" then
-		-- Every sequence of representatives up to maxLen long.
-		const sequence: { number } = table.create(options.maxLen, 0)
-		const function walk(depth: number, length: number)
-			if depth > length then
-				writeLine(encodeLine(textOf(table.clone(sequence))))
-				return
-			end
-			for _, codepoint in pool do
-				sequence[depth] = codepoint
-				walk(depth + 1, length)
-			end
-		end
-		for length = 1, options.maxLen do
-			table.clear(sequence)
-			walk(1, length)
-		end
-		return
-	end
-
-	-- Random texts. Most are short and mostly representatives, so that rare classes meet each other, with some code
-	-- points of any kind. One in ten is long and made of explicit formatting characters and brackets.
-	const random = newRandom(options.seed)
-	for _ = 1, options.count do
-		const codepoints: { number } = {}
-		if random(10) == 1 then
-			for _ = 1, random(400) do
-				table.insert(codepoints, DEEP_POOL[random(#DEEP_POOL)])
-			end
-		else
-			for _ = 1, random(options.maxLen) do
-				if random(4) == 1 then
-					local codepoint = random(MAX_CODEPOINT + 1) - 1
-					while codepoint >= SURROGATE_START and codepoint <= SURROGATE_END do
-						codepoint = random(MAX_CODEPOINT + 1) - 1
-					end
-					table.insert(codepoints, codepoint)
-				else
-					table.insert(codepoints, pool[random(#pool)])
+--- The text to the end of its first paragraph, no longer than the reference can take, and without what it gets wrong.
+---
+--- BD13 continues a sequence from an isolate initiator to its matching PDI. The reference looks for the next PDI by the
+--- class that the rules have changed so far (`br_UBA_IdentifyIsolatingRunSequences` in brrule.c). So it passes over one
+--- that an override made L or R, and takes a later PDI that belongs to another isolate. The text therefore ends before
+--- the second PDI after an isolate initiator after an override. Isolates in overrides have tests in
+--- `packages/bidi/tests/rules.test.luau`, which take what they expect from the text of the standard.
+const function clip(isSeparator: (codepoint: number) -> boolean): (text: string) -> string
+	return function(text: string): string
+		local count = 0
+		local hasOverride, hasIsolate, hasPdi = false, false, false
+		for index, codepoint in utf8.codes(text) do
+			count += 1
+			if codepoint == 0x202D or codepoint == 0x202E then
+				hasOverride = true
+			elseif codepoint >= 0x2066 and codepoint <= 0x2068 then
+				hasIsolate = hasIsolate or hasOverride
+			elseif codepoint == 0x2069 and hasIsolate then
+				if hasPdi then
+					return string.sub(text, 1, index - 1)
 				end
+				hasPdi = true
+			end
+			if isSeparator(codepoint) or count == MAX_LENGTH then
+				return string.sub(text, 1, index + #utf8.char(codepoint) - 1)
 			end
 		end
-		writeLine(encodeLine(textOf(codepoints)))
+		return text
 	end
 end
 
---- How the text resolves with one direction, in the format of `fuzz/bidi-rust`.
-const function describe(text: string, direction: bidi.Direction): string
+--- The reference has no class for other code points, all of them unassigned or for private use: its table leaves out the
+--- last two of planes 1 and 2, and ends after CJK Unified Ideographs Extension H but for the tags and variation
+--- selectors. The data test of the package checks the class of every code point.
+const function accepts(codepoint: number): boolean
+	if codepoint >= 0xE0000 then
+		return codepoint <= 0xE01FF
+	end
+	return codepoint <= 0x323AF and (codepoint < 0x10000 or codepoint % 0x10000 < 0xFFFE)
+end
+
+const function source(): inputs.Source
+	const classes = inputs.readValues("extracted/DerivedBidiClass.txt")
+	const partners = inputs.readValues("BidiBrackets.txt")
+	const bracketTypes = inputs.readValues("BidiBrackets.txt", nil, 2)
+	const function kindOf(codepoint: number): string
+		const class = classes[codepoint]
+		return `{SHORT_NAMES[class] or class}{bracketTypes[codepoint] or ""}`
+	end
+	const sweepClass = inputs.inContexts(CONTEXTS, " ")
+	return {
+		corpus = inputs.concat(CORPUS, inputs.asciiPairs()),
+		kindOf = kindOf,
+		pool = inputs.representatives(kindOf, EXTRAS),
+		accepts = accepts,
+		sweep = function(codepoint)
+			const character = utf8.char(codepoint)
+			const partner = utf8.char(tonumber(partners[codepoint] or "", 16) or codepoint)
+			const isClosing = bracketTypes[codepoint] == "c"
+			const first, last = if isClosing then partner else character, if isClosing then character else partner
+			return `{sweepClass(codepoint)}\u{5D0}{first}\u{5D1}{last}a`
+		end,
+		randomText = randomText,
+		clip = clip(function(codepoint)
+			return classes[codepoint] == "B"
+		end),
+	}
+end
+
+--- How the text resolves with one direction.
+const function resolve(text: string, direction: bidi.Direction, withOrder: boolean): string
 	const info = bidi.analyze(text, direction)
-	const paragraphs: { string } = {}
-	for _, paragraph in info.paragraphs do
-		const levelOfByte: { [number]: number } = {}
-		for _, run in bidi.visualRuns(info, paragraph.index, paragraph.finish) do
-			for byte = run.index, run.finish do
-				levelOfByte[byte] = run.level
-			end
-		end
-		const levels: { string } = {}
-		for index, _ in utf8.codes(string.sub(text, paragraph.index, paragraph.finish)) do
-			table.insert(levels, tostring(levelOfByte[paragraph.index + index - 1]))
-		end
-		const order: { string } = {}
-		for _, index in bidi.visualOrder(info, paragraph.index, paragraph.finish) do
-			table.insert(order, tostring(index))
-		end
-		table.insert(
-			paragraphs,
-			`{paragraph.index}-{paragraph.finish}@{paragraph.level}:{table.concat(levels, ",")}:{table.concat(
-				order,
-				","
-			)}`
-		)
+	if #info.paragraphs ~= 1 then
+		return `{#info.paragraphs} paragraphs`
 	end
-	return table.concat(paragraphs, " ")
+	const levelOfByte: { [number]: number } = {}
+	for _, run in bidi.visualRuns(info, 1, #text) do
+		for byte = run.index, run.finish do
+			levelOfByte[byte] = run.level
+		end
+	end
+	const order: { string } = {}
+	const characters: { [number]: number } = {}
+	for index, _ in utf8.codes(text) do
+		table.insert(order, tostring(index))
+		characters[index] = #order - 1
+	end
+	const levels = table.create(#order, "x")
+	table.clear(order)
+	for _, index in bidi.visualOrder(info, 1, #text) do
+		const position = characters[index]
+		levels[position + 1] = tostring(levelOfByte[index])
+		table.insert(order, tostring(position))
+	end
+	const result = `{info.paragraphs[1].level};{table.concat(levels, " ")}`
+	return if withOrder then `{result};{table.concat(order, " ")}` else result
 end
 
-const function processLine(line: string): string
-	const text = decodeLine(line)
-	return `{line}\t{describe(text, "auto")}\t{describe(text, "ltr")}\t{describe(text, "rtl")}`
-end
-
-const function processFile(inputPath: string, outputPath: string)
-	const handle = fs.open(outputPath, "w+")
-	for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
-		fs.write(handle, processLine((string.gsub(line, "\r$", ""))) .. "\n")
-	end
-	fs.close(handle)
+const function describe(text: string): { string }
+	return { resolve(text, "auto", true), resolve(text, "ltr", false), resolve(text, "rtl", false) }
 end
 
 return table.freeze({
-	decodeLine = decodeLine,
-	encodeLine = encodeLine,
-	generate = generate,
-	processFile = processFile,
-	processLine = processLine,
-	representatives = representatives,
+	source = source,
+	describe = describe,
 })

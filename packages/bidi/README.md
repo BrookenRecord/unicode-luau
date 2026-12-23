@@ -7,11 +7,11 @@
 </div>
 
 Bidirectional text for Luau: the embedding levels of mixed left-to-right and right-to-left text, and the visual order
-of each line, as [UAX #9](https://www.unicode.org/reports/tr9/) defines them. Part of [unicode-luau](../../README.md).
+of each line, as [UAX #9](https://www.unicode.org/reports/tr9/tr9-51.html) defines them. Part of [unicode-luau](../../README.md).
 
-- Spec compliant: checked against every case of both official Unicode test files, and fuzzed against Rust's
-  [unicode-bidi](https://github.com/servo/unicode-bidi).
-- Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
+- Spec compliant: checked against every case of both official Unicode test files, and fuzzed against
+  [Unicode's own implementation](https://www.unicode.org/Public/PROGRAMS/BidiReferenceC/).
+- Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table, the hot paths are compiled to native code where the
   runtime supports it, and a left-to-right paragraph with no right-to-left, Arabic-digit or formatting characters
@@ -131,4 +131,4 @@ Unicode® 17.0.0, and Unicode® Standard Annex #9, [revision 51](https://www.uni
 
 ## Runtime compatibility
 
-The package needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
+The package needs a Luau that knows the `const` keyword, which came in release 0.711. It also needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.

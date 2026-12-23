@@ -80,7 +80,17 @@ const function run(levels: { string }, entry: Case): string?
 end
 
 test.suite("BidiClassConformance", function(suite)
-	for index, block in readBlocks() do
+	const blocks = readBlocks()
+
+	suite:case("every case", function(assert)
+		local count = 0
+		for _, block in blocks do
+			count += #block.cases
+		end
+		assert.eq(count, tonumber(string.match(unicodeData.read("BidiTest.txt"), "\n#Total Count:%s*(%d+)")))
+	end)
+
+	for index, block in blocks do
 		suite:case(`levels_{index}_line_{block.cases[1].number}`, function(assert)
 			for _, entry in block.cases do
 				if const mismatch = run(block.levels, entry) then

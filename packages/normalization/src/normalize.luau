@@ -1,7 +1,7 @@
 --!optimize 2
 
 --- The Unicode Normalization Forms of UAX #15. Normalizing decomposes each code point fully (D68), puts each run of
---- combining marks in canonical order (D108), and for NFC and NFKC composes again (D117).
+--- combining marks in canonical order (D109), and for NFC and NFKC composes again (D117).
 ---
 --- Text is checked first (section 9). Everything before the last starter that passes the quick check is already
 --- normalized and cannot change, so it is copied as it is, and only the rest is normalized.
@@ -174,17 +174,68 @@ const pending: { number } = {}
 --- The UTF-8 of the result, grown when a longer one is needed.
 local output = buffer.create(256)
 
---- Appends a code point, moving it before the combining marks of a higher class (canonical ordering, D108). The sort
+--- Text seldom has a mark that moves before more than a few others. After one that moves before more than this, the rest
+--- of the run is appended as it comes and then sorted at once, because moving each mark takes quadratic time.
+const MAX_MOVES = 32
+--- Whether the last run of marks still has to be sorted.
+local unsorted = false
+--- The sorted run, and how many of its marks have each class or a lower one.
+const sortedCodepoints: { number } = {}
+const sortedClasses: { number } = {}
+const classCounts: { number } = table.create(#COMBINING_CLASSES, 0)
+
+--- Puts the marks at the end of `codepoints` in canonical order (D109) with a counting sort.
+const function sortMarks()
+	local first = count
+	while first > 0 and classes[first] ~= 0 do
+		first -= 1
+	end
+	first += 1
+	for class = 1, #classCounts do
+		classCounts[class] = 0
+	end
+	for position = first, count do
+		classCounts[classes[position]] += 1
+	end
+	for class = 2, #classCounts do
+		classCounts[class] += classCounts[class - 1]
+	end
+	-- From the end, so that marks of one class keep their order.
+	for position = count, first, -1 do
+		const class = classes[position]
+		const target = first + classCounts[class] - 1
+		classCounts[class] -= 1
+		sortedCodepoints[target - first + 1] = codepoints[position]
+		sortedClasses[target - first + 1] = class
+	end
+	table.move(sortedCodepoints, 1, count - first + 1, first, codepoints)
+	table.move(sortedClasses, 1, count - first + 1, first, classes)
+	unsorted = false
+end
+
+--- Appends a code point, moving it before the combining marks of a higher class (canonical ordering, D109). The sort
 --- is stable, so that marks of one class keep their order.
 @native
 const function push(codepoint: number, class: number)
+	if class == 0 then
+		if unsorted then
+			sortMarks()
+		end
+		count += 1
+		codepoints[count] = codepoint
+		classes[count] = 0
+		return
+	end
 	count += 1
 	local position = count
-	if class ~= 0 then
-		while position > 1 and classes[position - 1] > class do
+	if position > 1 and classes[position - 1] > class and not unsorted then
+		repeat
 			codepoints[position] = codepoints[position - 1]
 			classes[position] = classes[position - 1]
 			position -= 1
+		until position == 1 or classes[position - 1] <= class
+		if count - position > MAX_MOVES then
+			unsorted = true
 		end
 	end
 	codepoints[position] = codepoint
@@ -250,7 +301,8 @@ const function compose()
 		const codepoint = codepoints[read]
 		const class = classes[read]
 		if starter ~= 0 and (write == starter or lastClass < class) then
-			if const composite = composePair(starterCodepoint, codepoint) then
+			const composite = composePair(starterCodepoint, codepoint)
+			if composite then
 				starterCodepoint = composite
 				codepoints[starter] = composite
 				continue
@@ -319,6 +371,7 @@ const function normalize(text: string, form: FormInfo): string
 	local lastClass = 0
 	local normalizing = false
 	count = 0
+	unsorted = false
 	for index, codepoint in utf8.codes(text) do
 		if normalizing then
 			decompose(codepoint, decomposeBits, compatibility)
@@ -346,6 +399,9 @@ const function normalize(text: string, form: FormInfo): string
 		return text
 	end
 
+	if unsorted then
+		sortMarks()
+	end
 	if form.compose then
 		compose()
 	end
@@ -366,6 +422,10 @@ const function quickCheck(text: string, form: FormInfo): QuickCheck
 		const value = lookup(codepoint)
 		const class = bit32.band(value, CCC_MASK)
 		if (class ~= 0 and lastClass > class) or bit32.btest(value, quickNo) then
+			-- The answer is known, but invalid text is an error wherever it is.
+			if utf8.len(text) == nil then
+				error("invalid UTF-8 code", 3)
+			end
 			return "no"
 		end
 		if bit32.btest(value, quickMaybe) then
@@ -377,6 +437,9 @@ const function quickCheck(text: string, form: FormInfo): QuickCheck
 end
 
 const function canonicalCombiningClass(codepoint: number): number
+	if codepoint < 0 then
+		return 0
+	end
 	return COMBINING_CLASSES[bit32.band(lookup(codepoint), CCC_MASK) + 1]
 end
 

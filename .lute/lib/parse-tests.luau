@@ -29,7 +29,6 @@ const function parseTokens(data: string): { { input: string, expected: { string 
 
 		const segments: { { number } } = {}
 		local current: { number } = {}
-		local skipCase = false
 
 		for token in line:gmatch("%S+") do
 			if token == "÷" then
@@ -42,15 +41,10 @@ const function parseTokens(data: string): { { input: string, expected: { string 
 			else
 				const codepoint = tonumber(token, 16)
 				if codepoint == nil or isSurrogate(codepoint) then
-					skipCase = true
-					break
+					error(`"{token}" is not a code point of a text: {line}`, 0)
 				end
 				table.insert(current, codepoint)
 			end
-		end
-
-		if skipCase then
-			continue
 		end
 
 		if #current > 0 then

@@ -9,8 +9,11 @@ const types = require("./types")
 type Range = types.Range
 
 const BYTES_PER_RANGE = 8
+const MAX_CODEPOINT = 0x10FFFF
 const CODEPOINT_MASK = 0x1FFFFF
 const CATEGORY_SHIFT = 21
+const MAX_CATEGORY = 2047
+const MAX_ASCII_CATEGORY = 255
 
 --- Sorts ranges in ascending order for deterministic packing.
 const function sortRanges(ranges: { Range })
@@ -27,12 +30,23 @@ const function sortRanges(ranges: { Range })
 	end)
 end
 
---- Packs ranges into an 8-byte-per-range buffer: [from u32, to|category u32].
+--- Packs ranges into an 8-byte-per-range buffer: [from u32, to|category u32]. Fails for ranges that overlap and for
+--- values that do not fit, because a lookup would give wrong answers for them.
 const function packRanges(ranges: { Range }): buffer
-	sortRanges(ranges)
+	const sorted = table.clone(ranges)
+	sortRanges(sorted)
 
-	const out = buffer.create(#ranges * BYTES_PER_RANGE)
-	for index, range in ranges do
+	const out = buffer.create(#sorted * BYTES_PER_RANGE)
+	local previousTo = -1
+	for index, range in sorted do
+		if range.from <= previousTo or range.to < range.from or range.to > MAX_CODEPOINT then
+			error(string.format("the range %X..%X overlaps another one or is not a range", range.from, range.to), 2)
+		end
+		if range.category < 0 or range.category > MAX_CATEGORY then
+			error(`the category {range.category} is not from 0 to {MAX_CATEGORY}`, 2)
+		end
+		previousTo = range.to
+
 		const offset = (index - 1) * BYTES_PER_RANGE
 		const to = bit32.band(range.to, CODEPOINT_MASK)
 		const toAndCategory = bit32.bor(to, bit32.lshift(range.category, CATEGORY_SHIFT))
@@ -91,7 +105,7 @@ const function lookupCategoryWithAscii(asciiData: buffer, rangeData: buffer, cod
 	return lookupCategory(rangeData, codepoint)
 end
 
---- Builds a 128-byte ASCII lookup table from packed ranges.
+--- Builds a 128-byte ASCII lookup table from packed ranges. Each category takes a byte.
 const function buildAsciiTable(bufferData: buffer, defaultCategory: number?): buffer
 	const ascii = buffer.create(128)
 	const fallback = defaultCategory or 0
@@ -100,6 +114,9 @@ const function buildAsciiTable(bufferData: buffer, defaultCategory: number?): bu
 		local category = lookupCategory(bufferData, codepoint)
 		if category == 0 then
 			category = fallback
+		end
+		if category > MAX_ASCII_CATEGORY then
+			error(string.format("the category %d of U+%04X does not fit in a byte", category, codepoint), 2)
 		end
 		buffer.writeu8(ascii, codepoint, category)
 	end

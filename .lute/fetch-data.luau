@@ -13,9 +13,10 @@ const function ensureParent(filePath: string)
 	end
 end
 
-const function fetchFile(relativePath: string)
-	const url = config.UNICODE_BASE_URL .. relativePath
-	const outputPath = path.format(path.join(config.UNICODE_DATA_DIR, relativePath))
+--- Downloads a file from under `baseUrl` to the same path under `directory`.
+const function fetchFile(baseUrl: string, directory: string, relativePath: string)
+	const url = baseUrl .. relativePath
+	const outputPath = path.format(path.join(directory, relativePath))
 
 	const response = net.request(url)
 	if not response.ok then
@@ -27,5 +28,8 @@ const function fetchFile(relativePath: string)
 end
 
 for _, file in config.UNICODE_FILES do
-	fetchFile(file)
+	fetchFile(config.UNICODE_BASE_URL, config.UNICODE_DATA_DIR, file)
+end
+for _, file in config.BIDI_REFERENCE_FILES do
+	fetchFile(config.BIDI_REFERENCE_URL, `{config.UNICODE_DATA_DIR}/bidi-reference`, file)
 end

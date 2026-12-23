@@ -11,7 +11,8 @@ const NFKC = FORMS.NFKC
 const NFKD = FORMS.NFKD
 
 const function formInfo(form: Form): normalize.FormInfo
-	if const info = FORMS[form] then
+	const info = FORMS[form]
+	if info then
 		return info
 	end
 	error(`form must be "NFC", "NFD", "NFKC" or "NFKD"; got {tostring(form)}`, 3)

@@ -30,7 +30,35 @@ const function entries(file: string): { { codepoint: number, fields: { string } 
 	return result
 end
 
+--- The `@missing` lines give long value names.
+const SHORT_NAMES: { [string]: string } = {
+	Left_To_Right = "L",
+	Right_To_Left = "R",
+	Arabic_Letter = "AL",
+	European_Terminator = "ET",
+	Boundary_Neutral = "BN",
+}
+
 test.suite("BidiData", function(suite)
+	suite:case("codePointsOutsideTheRange", function(assert)
+		for _, codepoint in { -1, 0x110000, 0x7FFFFFFF } do
+			assert.eq(bidi.bidiClass(codepoint), classes.L)
+			assert.eq(bidi.mirror(codepoint), nil)
+		end
+	end)
+
+	suite:case("bidiClass", function(assert)
+		const values = unicodeData.values("extracted/DerivedBidiClass.txt")
+		const numbers = classes :: { [string]: number }
+		assert.eq(
+			unicodeData.firstDifference(bidi.bidiClass, function(codepoint)
+				const value = values[codepoint]
+				return numbers[SHORT_NAMES[value] or value]
+			end),
+			nil
+		)
+	end)
+
 	-- DerivedBidiClass.txt leaves these unassigned code points to its `@missing` lines.
 	suite:case("unassignedDefaults", function(assert)
 		assert.eq(bidi.bidiClass(0x05FF), classes.R)

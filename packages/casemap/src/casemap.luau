@@ -12,6 +12,7 @@ const unicodeCore = require("@unicode-core")
 
 -- The table format is unicode-core's. The constants are repeated as literals so that Luau folds them into the code.
 const BYTES_PER_RANGE = 8
+const MAX_CODEPOINT = 0x10FFFF
 const CODEPOINT_MASK = 0x1FFFFF
 const CATEGORY_SHIFT = 21
 
@@ -149,8 +150,8 @@ end
 
 --- Whether the code point at `position` is in the Final_Sigma context of Table 3-17: after a Cased code point and
 --- any number of Case_Ignorable ones, and not before any number of Case_Ignorable code points and a Cased one. The
---- context is the whole text, not one word. A code point that is both Cased and Case_Ignorable, such as U+0345, can be
---- the Cased one of either pattern, as the regular expressions of the table allow.
+--- context is the whole text, not one word. The `*` of the table's regular expressions is possessive: it takes every
+--- Case_Ignorable code point, also those that are Cased too, such as U+0345. So Case_Ignorable is tested first.
 @native
 const function isFinalSigma(position: number): boolean
 	local before = position - 1
@@ -159,21 +160,18 @@ const function isFinalSigma(position: number): boolean
 			return false
 		end
 		const flags = RECORD_FLAGS[recordOf(codepoints[before])]
-		if bit32.btest(flags, CASED) then
-			break
-		end
 		if not bit32.btest(flags, CASE_IGNORABLE) then
-			return false
+			if not bit32.btest(flags, CASED) then
+				return false
+			end
+			break
 		end
 		before -= 1
 	end
 	for after = position + 1, count do
 		const flags = RECORD_FLAGS[recordOf(codepoints[after])]
-		if bit32.btest(flags, CASED) then
-			return false
-		end
 		if not bit32.btest(flags, CASE_IGNORABLE) then
-			return true
+			return not bit32.btest(flags, CASED)
 		end
 	end
 	return true
@@ -331,28 +329,44 @@ const function title(text: string): string
 	return buffer.readstring(output, 0, offset)
 end
 
+--- The case record of any number. Those that are not code points have the record of a code point without case.
+const function publicRecordOf(value: number): number
+	return recordOf(if value < 0 then MAX_CODEPOINT else value)
+end
+
 const function simpleLower(codepoint: number): number
-	return codepoint + LOWER.deltas[recordOf(codepoint)]
+	return codepoint + LOWER.deltas[publicRecordOf(codepoint)]
 end
 
 const function simpleUpper(codepoint: number): number
-	return codepoint + UPPER.deltas[recordOf(codepoint)]
+	return codepoint + UPPER.deltas[publicRecordOf(codepoint)]
 end
 
 const function simpleTitle(codepoint: number): number
-	return codepoint + TITLE.deltas[recordOf(codepoint)]
+	return codepoint + TITLE.deltas[publicRecordOf(codepoint)]
 end
 
 const function simpleFold(codepoint: number): number
-	return codepoint + FOLD.deltas[recordOf(codepoint)]
+	return codepoint + FOLD.deltas[publicRecordOf(codepoint)]
 end
 
 const function isCased(codepoint: number): boolean
-	return bit32.btest(RECORD_FLAGS[recordOf(codepoint)], CASED)
+	return bit32.btest(RECORD_FLAGS[publicRecordOf(codepoint)], CASED)
 end
 
 const function isCaseIgnorable(codepoint: number): boolean
-	return bit32.btest(RECORD_FLAGS[recordOf(codepoint)], CASE_IGNORABLE)
+	return bit32.btest(RECORD_FLAGS[publicRecordOf(codepoint)], CASE_IGNORABLE)
+end
+
+--- Whether the full case foldings of two texts are equal.
+const function equalsFolded(a: string, b: string): boolean
+	if a == b then
+		if utf8.len(a) == nil then
+			error("invalid UTF-8 code", 3)
+		end
+		return true
+	end
+	return fold(a) == fold(b)
 end
 
 return table.freeze({
@@ -365,6 +379,7 @@ return table.freeze({
 	simpleUpper = simpleUpper,
 	simpleTitle = simpleTitle,
 	simpleFold = simpleFold,
+	equalsFolded = equalsFolded,
 	isCased = isCased,
 	isCaseIgnorable = isCaseIgnorable,
 })

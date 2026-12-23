@@ -11,10 +11,10 @@ The Unicode Standard defines them in section 3.13. Luau's `string.lower` and `st
 [unicode-luau](../../README.md).
 
 - Spec compliant: checked for every code point against `UnicodeData.txt`, `SpecialCasing.txt` and `CaseFolding.txt`,
-  and fuzzed against [ICU4X](https://github.com/unicode-org/icu4x).
+  and fuzzed against [ICU](https://icu.unicode.org).
 - Full mappings: one code point can become several, as `ß` becomes `SS`, and `Σ` lowercases to `ς` at the end of a
   word.
-- Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
+- Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) and, to find words for title case,
   [unicode-segmentation](../segmentation/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table and a few packed buffers, the hot paths are compiled to
@@ -62,7 +62,7 @@ Run your code with `lute pkg run` so that `require("@unicode-casemap")` resolves
 
 ## API
 
-Text is a UTF-8 string. Invalid UTF-8 raises an error, except in text that is all ASCII. Each function that takes text
+Text is a UTF-8 string. Invalid UTF-8 raises an error. Each function that takes text
 returns the text itself when nothing changes. Otherwise the part before the first code point that changes is copied as
 it is, and only the rest is mapped.
 
@@ -81,8 +81,9 @@ it is, and only the rest is mapped.
 - `casemap.fold(text: string): string`: toCasefold, with the full case foldings (statuses C and F of
   `CaseFolding.txt`). Use it to compare or search, not to show.
 - `casemap.equalsFolded(a: string, b: string): boolean`: whether the full case foldings of two texts are equal
-  (default caseless matching). It does not normalize: for canonical caseless matching, put both texts in NFD with
-  [unicode-normalization](../normalization/README.md) first.
+  (default caseless matching). It does not normalize, so `é` as one code point does not
+  match `e` and an accent. The package does not provide canonical caseless matching, which needs
+  [unicode-normalization](../normalization/README.md) before and after folding.
 
 ### Lookups
 
@@ -104,4 +105,4 @@ Unicode® 17.0.0.
 
 ## Runtime compatibility
 
-The package needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
+The package needs a Luau that knows the `const` keyword, which came in release 0.711. It also needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.

@@ -23,7 +23,11 @@ const GC_T = categories.T
 const GC_V = categories.V
 const GC_ZWJ = categories.ZWJ
 
+--- The first code point with Indic_Conjunct_Break Consonant.
 const INDIC_START = 0x0915
+--- The one code point that is Grapheme_Cluster_Break Extend or ZWJ but not Indic_Conjunct_Break Extend or Linker.
+--- `tests/properties.test.luau` checks that it is the only one.
+const ZWNJ = 0x200C
 
 --- Segments text into extended grapheme clusters with byte offsets.
 @native
@@ -34,15 +38,15 @@ const function segment(input: string): { Segment }
 	local risCount = 0
 	local emojiBase = false
 	local emojiZwj = false
-	local consonant = false
+	-- GB9c: the last code point that is not an Extend or ZWJ, or 0 if a ZWNJ came after it, and whether a linker did.
+	local conjunctBase = 0
 	local linker = false
-	local headCodepoint = 0
 
 	for index, codepoint in utf8.codes(input) do
 		if segmentStart == nil then
 			segmentStart = index
 			catBefore = core.lookupGraphemeCategory(codepoint)
-			headCodepoint = codepoint
+			conjunctBase = if catBefore == GC_EXTEND or catBefore == GC_ZWJ then 0 else codepoint
 			emojiBase = catBefore == GC_EXTENDED_PICTOGRAPHIC
 			emojiZwj = false
 			continue
@@ -83,7 +87,12 @@ const function segment(input: string): { Segment }
 				-- GB7, GB8, GB9c: Hangul continuations and Indic conjuncts.
 				noBreak = ((catBefore == GC_LV or catBefore == GC_V) and (catAfter == GC_V or catAfter == GC_T))
 					or ((catBefore == GC_LVT or catBefore == GC_T) and catAfter == GC_T)
-					or (catAfter == GC_ANY and consonant and linker and core.isIndicConsonant(codepoint))
+					or (
+						linker
+						and catAfter == GC_ANY
+						and core.isIndicConsonant(codepoint)
+						and core.isIndicConsonant(conjunctBase)
+					)
 			end
 
 			if noBreak then
@@ -100,27 +109,8 @@ const function segment(input: string): { Segment }
 			emojiBase = catAfter == GC_EXTENDED_PICTOGRAPHIC
 			emojiZwj = false
 			risCount = 0
-			consonant = false
-			linker = false
 			segmentStart = index
-			headCodepoint = codepoint
 		else
-			if codepoint >= INDIC_START then
-				if not consonant and catBefore == GC_ANY then
-					consonant = core.isIndicConsonant(headCodepoint)
-				end
-
-				if consonant then
-					if catAfter == GC_EXTEND then
-						linker = linker or core.isIndicLinker(codepoint)
-					elseif catAfter ~= GC_ZWJ then
-						linker = false
-					end
-				else
-					linker = false
-				end
-			end
-
 			if catAfter == GC_ZWJ then
 				emojiZwj = emojiBase
 				emojiBase = false
@@ -133,6 +123,18 @@ const function segment(input: string): { Segment }
 				emojiBase = false
 				emojiZwj = false
 			end
+		end
+
+		if catAfter == GC_EXTEND then
+			if codepoint == ZWNJ then
+				conjunctBase = 0
+				linker = false
+			elseif conjunctBase >= INDIC_START and not linker then
+				linker = core.isIndicLinker(codepoint)
+			end
+		elseif catAfter ~= GC_ZWJ then
+			conjunctBase = codepoint
+			linker = false
 		end
 
 		catBefore = catAfter

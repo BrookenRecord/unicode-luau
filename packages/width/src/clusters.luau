@@ -19,7 +19,8 @@ local segmentation: Segmentation? = nil
 
 const function graphemes(text: string): { read { read segment: string, read index: number } }
 	width.checkUtf8(text)
-	if const loaded = segmentation then
+	const loaded = segmentation
+	if loaded then
 		return loaded.graphemes(text)
 	end
 	const loaded = require("@unicode-segmentation")

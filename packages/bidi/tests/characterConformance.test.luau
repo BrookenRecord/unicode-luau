@@ -28,6 +28,14 @@ end
 
 test.suite("BidiCharacterConformance", function(suite)
 	const cases = unicodeData.lines("BidiCharacterTest.txt")
+
+	-- The file states no total, so count the lines that start with a code point.
+	suite:case("every case", function(assert)
+		const _, count = string.gsub("\n" .. unicodeData.read("BidiCharacterTest.txt"), "\n%x", "")
+		assert.that(count > 10000)
+		assert.eq(#cases, count)
+	end)
+
 	for first = 1, #cases, CASES_PER_TEST do
 		const last = math.min(first + CASES_PER_TEST - 1, #cases)
 		suite:case(`lines_{cases[first].number}_{cases[last].number}`, function(assert)

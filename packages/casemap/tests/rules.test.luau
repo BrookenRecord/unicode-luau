@@ -56,10 +56,22 @@ test.suite("FinalSigma", function(suite)
 		assert.eq(casemap.title("α\u{3A3}^α"), "Α\u{3C3}^Α")
 	end)
 
-	suite:case("counts a code point that is both Cased and Case_Ignorable as cased", function(assert)
-		-- U+02B0 MODIFIER LETTER SMALL H is both.
-		assert.eq(casemap.lower("Α\u{3A3}\u{2B0}"), "α\u{3C3}\u{2B0}")
-		assert.eq(casemap.lower("\u{2B0}\u{3A3}"), "\u{2B0}\u{3C2}")
+	suite:case("skips a code point that is both Cased and Case_Ignorable", function(assert)
+		-- The operator * of Table 3-17 is possessive, so such a code point is never the cased letter of the context. The
+		-- standard gives U+0345 COMBINING GREEK YPOGEGRAMMENI as its example, with these four cases.
+		assert.eq(casemap.lower("\u{345}\u{3A3}"), "\u{345}\u{3C3}")
+		assert.eq(casemap.lower("\u{391}\u{345}\u{3A3}"), "\u{3B1}\u{345}\u{3C2}")
+		assert.eq(casemap.lower("\u{391}\u{3A3}\u{345}"), "\u{3B1}\u{3C2}\u{345}")
+		assert.eq(casemap.lower("\u{391}\u{3A3}\u{345}\u{391}"), "\u{3B1}\u{3C3}\u{345}\u{3B1}")
+		-- Any number of Case_Ignorable code points on either side.
+		const marks = string.rep("\u{301}\u{345}", 20)
+		assert.eq(casemap.lower(`\u{391}{marks}\u{3A3}`), `\u{3B1}{marks}\u{3C2}`)
+		assert.eq(casemap.lower(`\u{391}\u{3A3}{marks}`), `\u{3B1}\u{3C2}{marks}`)
+		assert.eq(casemap.lower(`\u{391}\u{3A3}{marks}\u{391}`), `\u{3B1}\u{3C3}{marks}\u{3B1}`)
+		-- U+02B0 MODIFIER LETTER SMALL H is both too.
+		assert.eq(casemap.lower("\u{391}\u{3A3}\u{2B0}"), "\u{3B1}\u{3C2}\u{2B0}")
+		assert.eq(casemap.lower("\u{2B0}\u{3A3}"), "\u{2B0}\u{3C3}")
+		assert.eq(casemap.title("\u{391}\u{3A3}\u{2B0}"), "\u{391}\u{3C2}\u{2B0}")
 	end)
 
 	suite:case("is only for lowercase", function(assert)
@@ -118,5 +130,26 @@ test.suite("InvalidUtf8", function(suite)
 		assert.throws(casemap.upper, "\xC3")
 		assert.throws(casemap.fold, "\xE2\x82")
 		assert.throws(casemap.title, "a\xFF")
+	end)
+end)
+
+test.suite("Input", function(suite)
+	suite:case("equalsFoldedChecksEqualTexts", function(assert)
+		for _, invalid in { "\xFF", "a\x80", "\xE2\x82", "\xED\xA0\x80" } do
+			assert.eq((pcall(casemap.equalsFolded, invalid, invalid)), false)
+			assert.eq((pcall(casemap.equalsFolded, invalid, "a")), false)
+			assert.eq((pcall(casemap.equalsFolded, "a", invalid)), false)
+		end
+	end)
+
+	suite:case("codePointsOutsideTheRange", function(assert)
+		for _, codepoint in { -1, 0x110000, 0x7FFFFFFF } do
+			assert.eq(casemap.simpleLower(codepoint), codepoint)
+			assert.eq(casemap.simpleUpper(codepoint), codepoint)
+			assert.eq(casemap.simpleTitle(codepoint), codepoint)
+			assert.eq(casemap.simpleFold(codepoint), codepoint)
+			assert.eq(casemap.isCased(codepoint), false)
+			assert.eq(casemap.isCaseIgnorable(codepoint), false)
+		end
 	end)
 end)

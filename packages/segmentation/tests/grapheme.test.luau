@@ -74,10 +74,11 @@ test.suite("GraphemeEdgeCases", function(suite)
 	end)
 
 	suite:case("regionalIndicatorPairs", function(assert)
-		const input = utf8.char(0x1F1FA, 0x1F1F8, 0x1F1E8, 0x1F1E6)
-		const parts = segmenter.splitGraphemes(input)
-
-		assert.eq(2, #parts)
+		const first, second = utf8.char(0x1F1FA, 0x1F1F8), utf8.char(0x1F1E8, 0x1F1E6)
+		assert.eq({ first, second }, segmenter.splitGraphemes(first .. second))
+		-- A new run counts from its own start.
+		const one = utf8.char(0x1F1FA)
+		assert.eq({ one, "a", first, "a", first, one }, segmenter.splitGraphemes(`{one}a{first}a{first}{one}`))
 	end)
 
 	suite:case("indicConjunct", function(assert)
@@ -85,5 +86,34 @@ test.suite("GraphemeEdgeCases", function(suite)
 		const parts = segmenter.splitGraphemes(input)
 
 		assert.eq(1, #parts)
+	end)
+
+	-- GB9c needs every code point between the consonants to be an Indic_Conjunct_Break Extend or Linker.
+	suite:case("indicConjunctStopsAtOtherMarks", function(assert)
+		-- ZWNJ is a Grapheme_Extend that is there to keep the consonants apart.
+		assert.eq({ "\u{915}\u{94D}\u{200C}", "\u{937}" }, segmenter.splitGraphemes("\u{915}\u{94D}\u{200C}\u{937}"))
+		assert.eq({ "\u{915}\u{200C}\u{94D}", "\u{937}" }, segmenter.splitGraphemes("\u{915}\u{200C}\u{94D}\u{937}"))
+		-- A spacing mark, on either side of the virama.
+		assert.eq({ "\u{915}\u{94D}\u{903}", "\u{937}" }, segmenter.splitGraphemes("\u{915}\u{94D}\u{903}\u{937}"))
+		assert.eq({ "\u{915}\u{903}\u{94D}", "\u{937}" }, segmenter.splitGraphemes("\u{915}\u{903}\u{94D}\u{937}"))
+	end)
+
+	suite:case("indicConjunctWithExtendAndZwj", function(assert)
+		for _, input in
+			{
+				"\u{915}\u{94D}\u{200D}\u{937}",
+				"\u{915}\u{93C}\u{94D}\u{937}",
+				"\u{915}\u{94D}\u{94D}\u{937}\u{94D}\u{915}",
+			}
+		do
+			assert.eq({ input }, segmenter.splitGraphemes(input))
+		end
+	end)
+
+	suite:case("indicConjunctAfterPrepend", function(assert)
+		-- U+0D4E MALAYALAM LETTER DOT REPH and U+0600 ARABIC NUMBER SIGN are Prepend.
+		for _, input in { "\u{D4E}\u{D15}\u{D4D}\u{D15}", "\u{600}\u{915}\u{94D}\u{937}" } do
+			assert.eq({ input }, segmenter.splitGraphemes(input))
+		end
 	end)
 end)

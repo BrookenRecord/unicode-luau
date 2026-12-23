@@ -98,37 +98,39 @@ const function stateMatch2(state: State, part1: number, part2: number): boolean
 	return state[3] == part1 and state[4] == part2
 end
 
+--- Whether the state is ATerm Close* Sp*, the left side of SB8.
 @native
-const function matchSB8(state: State, ahead: string): boolean
+const function matchSB8Before(state: State): boolean
 	local index = state[4] == STATE_SPPLUS and 3 or 4
 	if state[index] == STATE_CLOSEPLUS then
 		index -= 1
 	end
+	return state[index] == STATE_ATERM
+end
 
-	if state[index] ~= STATE_ATERM then
-		return false
-	end
-
-	for _, codepoint in utf8.codes(ahead) do
-		const nextCat = core.lookupSentenceCategory(codepoint)
-		if nextCat == SC_LOWER then
-			return true
-		end
-
-		if
-			nextCat == SC_OLETTER
-			or nextCat == SC_UPPER
-			or nextCat == SC_SEP
-			or nextCat == SC_CR
-			or nextCat == SC_LF
-			or nextCat == SC_STERM
-			or nextCat == SC_ATERM
+--- The right side of SB8, ( ¬(OLetter | Upper | Lower | ParaSep | SATerm) )* Lower: the index of the first character
+--- from `index` on that is one of these, or the index after the text, and whether that character is Lower.
+@native
+const function lookAheadSB8(input: string, index: number): (number, boolean)
+	local position = index
+	while position <= #input do
+		const category = core.lookupSentenceCategory(utf8.codepoint(input, position))
+		if category == SC_LOWER then
+			return position, true
+		elseif
+			category == SC_OLETTER
+			or category == SC_UPPER
+			or category == SC_SEP
+			or category == SC_CR
+			or category == SC_LF
+			or category == SC_STERM
+			or category == SC_ATERM
 		then
-			return false
+			return position, false
 		end
+		position = nextByteIndex(input, position)
 	end
-
-	return false
+	return position, false
 end
 
 @native
@@ -177,6 +179,8 @@ const function segment(input: string): { Segment }
 	const breaks = {}
 	local state: State = { STATE_SOT, STATE_SOT, STATE_SOT, STATE_SOT }
 	local lastByte = 1
+	local lookAheadEnd = 0
+	local isLowerAhead = false
 
 	for byteIndex, codepoint in utf8.codes(input) do
 		const positionBefore = byteIndex
@@ -226,8 +230,14 @@ const function segment(input: string): { Segment }
 			end
 
 			-- SB8: ATerm Close* Sp* × Lower with lookahead.
-			if matchSB8(stateBefore, string.sub(input, positionBefore)) then
-				break
+			if matchSB8Before(stateBefore) then
+				-- A look ahead from anywhere before the character that decided the last one ends there too.
+				if positionBefore > lookAheadEnd then
+					lookAheadEnd, isLowerAhead = lookAheadSB8(input, positionBefore)
+				end
+				if isLowerAhead then
+					break
+				end
 			end
 
 			-- SB8a: SATerm Close* Sp* × (SContinue | SATerm).

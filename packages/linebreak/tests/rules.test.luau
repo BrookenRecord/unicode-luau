@@ -48,6 +48,9 @@ test.suite("LineBreakApi", function(suite)
 
 	suite:case("lineBreakClass", function(assert)
 		const classes = linebreak.LineBreakClass
+		for _, codepoint in { -1, 0x110000, 0x7FFFFFFF } do
+			assert.eq(classes.XX, linebreak.lineBreakClass(codepoint))
+		end
 		assert.eq(classes.AL, linebreak.lineBreakClass(0x41))
 		assert.eq(classes.SP, linebreak.lineBreakClass(0x20))
 		-- Before LB1: SA, AI, CJ and XX are reported as they are.
@@ -135,6 +138,8 @@ test.suite("LineBreakRules", function(suite)
 	suite:case("LB15aOpeningQuote", function(assert)
 		assert.eq({ "\u{201C} a" }, linebreak.split("\u{201C} a"))
 		assert.eq({ "x ", "\u{201C} a" }, linebreak.split("x \u{201C} a"))
+		-- After glue it opens, as after a space.
+		assert.eq({ "x\u{A0}\u{201C} a" }, linebreak.split("x\u{A0}\u{201C} a"))
 		-- After a letter, the quotation mark does not open, so the space breaks.
 		assert.eq({ "x\u{201C} ", "a" }, linebreak.split("x\u{201C} a"))
 	end)
@@ -228,6 +233,10 @@ test.suite("LineBreakRules", function(suite)
 		assert.eq({ "$(12.34)" }, linebreak.split("$(12.34)"))
 		assert.eq({ "12,345.67%" }, linebreak.split("12,345.67%"))
 		assert.eq({ "(12)%" }, linebreak.split("(12)%"))
+		-- A number takes one closing character before a percent sign, not two.
+		assert.eq({ "1}%" }, linebreak.split("1}%"))
+		assert.eq({ "1}}", "%" }, linebreak.split("1}}%"))
+		assert.eq({ "(1))", "%" }, linebreak.split("(1))%"))
 		assert.eq({ "$(.5)" }, linebreak.split("$(.5)"))
 		assert.eq({ "-5" }, linebreak.split("-5"))
 		assert.eq({ "1/2" }, linebreak.split("1/2"))

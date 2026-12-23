@@ -1,8 +1,0 @@
-[package]
-name = "word-fuzz-rust"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-base64 = "0.22"
-unicode-segmentation = "1.13.2"
