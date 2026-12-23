@@ -6,12 +6,12 @@
 
 </div>
 
-Unicode line breaking for Luau: where text may wrap, and where it must, as [UAX #14](https://www.unicode.org/reports/tr14/)
+Unicode line breaking for Luau: where text may wrap, and where it must, as [UAX #14](https://www.unicode.org/reports/tr14/tr14-55.html)
 defines them. Part of [unicode-luau](../../README.md).
 
 - Spec compliant: checked against every case of the official Unicode test file, and fuzzed against
   [ICU](https://icu.unicode.org)'s line break rules.
-- Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
+- Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table, the hot paths are compiled to native code where the
   runtime supports it, and a call allocates nothing but its result.
@@ -123,4 +123,4 @@ Unicode® 17.0.0, and Unicode® Standard Annex #14, [revision 55](https://www.un
 
 ## Runtime compatibility
 
-The package needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
+The package needs a Luau that knows the `const` keyword, which came in release 0.711. It also needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.

@@ -17,19 +17,21 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 
 | Package | Wally | What it does |
 | --- | --- | --- |
-| [unicode-segmentation](packages/segmentation/README.md) | `brookenrecord/unicode-segmentation` | Grapheme cluster, word and sentence boundaries ([UAX #29](https://www.unicode.org/reports/tr29/)) |
-| [unicode-linebreak](packages/linebreak/README.md) | `brookenrecord/unicode-linebreak` | Line break opportunities ([UAX #14](https://www.unicode.org/reports/tr14/)) |
-| [unicode-bidi](packages/bidi/README.md) | `brookenrecord/unicode-bidi` | Embedding levels and visual order of right-to-left and mixed text ([UAX #9](https://www.unicode.org/reports/tr9/)) |
-| [unicode-normalization](packages/normalization/README.md) | `brookenrecord/unicode-normalization` | NFC, NFD, NFKC and NFKD ([UAX #15](https://www.unicode.org/reports/tr15/)) |
+| [unicode-segmentation](packages/segmentation/README.md) | `brookenrecord/unicode-segmentation` | Grapheme cluster, word and sentence boundaries ([UAX #29](https://www.unicode.org/reports/tr29/tr29-47.html)) |
+| [unicode-linebreak](packages/linebreak/README.md) | `brookenrecord/unicode-linebreak` | Line break opportunities ([UAX #14](https://www.unicode.org/reports/tr14/tr14-55.html)) |
+| [unicode-bidi](packages/bidi/README.md) | `brookenrecord/unicode-bidi` | Embedding levels and visual order of right-to-left and mixed text ([UAX #9](https://www.unicode.org/reports/tr9/tr9-51.html)) |
+| [unicode-normalization](packages/normalization/README.md) | `brookenrecord/unicode-normalization` | NFC, NFD, NFKC and NFKD ([UAX #15](https://www.unicode.org/reports/tr15/tr15-57.html)) |
 | [unicode-casemap](packages/casemap/README.md) | `brookenrecord/unicode-casemap` | Full lowercase, uppercase and title case, and case folding for caseless matching |
 | [unicode-width](packages/width/README.md) | `brookenrecord/unicode-width` | Monospace display width: how many columns text takes in a terminal or code editor |
 | [unicode-properties](packages/properties/README.md) | `brookenrecord/unicode-properties` | General_Category, East_Asian_Width, Script, Script_Extensions and the emoji properties |
 | [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
-- Tested against the standard: every official Unicode test file that covers a package passes in full. Every package
-  that implements a Unicode algorithm is also fuzzed against [ICU](https://icu.unicode.org), and width against Rust's
-  [unicode-width](https://github.com/unicode-rs/unicode-width).
-- Runs anywhere: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
+- Tested against the standard: every official Unicode test file that covers a package passes in full. The
+  packages are also fuzzed against other implementations: bidi against Unicode's own, width against Rust's
+  [unicode-width](https://github.com/unicode-rs/unicode-width), and the other algorithms against
+  [ICU](https://icu.unicode.org).
+- Runs anywhere: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes. The runtime's Luau
+  must know the `const` keyword, which came in release 0.711.
 - No third-party dependencies: packages depend only on each other, and are small enough to review.
 - Small and fast: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime
   supports it.

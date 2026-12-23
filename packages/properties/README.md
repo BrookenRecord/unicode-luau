@@ -53,7 +53,7 @@ Every function takes a code point as a number. A number outside `0..0x10FFFF` ge
 | Function | Returns | Values |
 | --- | --- | --- |
 | `generalCategory(cp)` | `GeneralCategory` | Short names: `"Lu"`, `"Nd"`, `"Zs"`, … `"Cn"` for unassigned code points |
-| `eastAsianWidth(cp)` | `EastAsianWidth` | `"N"`, `"A"`, `"F"`, `"H"`, `"Na"` or `"W"` ([UAX #11](https://www.unicode.org/reports/tr11/)) |
+| `eastAsianWidth(cp)` | `EastAsianWidth` | `"N"`, `"A"`, `"F"`, `"H"`, `"Na"` or `"W"` ([UAX #11](https://www.unicode.org/reports/tr11/tr11-44.html)) |
 | `script(cp)` | `Script` | Long names, as in `Scripts.txt`: `"Latin"`, `"Arabic"`, `"Common"`, … `"Unknown"` |
 | `scriptExtensions(cp)` | `{ read Script }` | The scripts a code point is used with. A frozen list; for most code points, its Script alone |
 
@@ -61,7 +61,7 @@ Every function takes a code point as a number. A number outside `0..0x10FFFF` ge
 
 `isEmoji`, `isEmojiPresentation`, `isEmojiModifier`, `isEmojiModifierBase`, `isEmojiComponent` and
 `isExtendedPictographic` each take a code point and return a boolean, from
-[`emoji-data.txt`](https://www.unicode.org/reports/tr51/#Emoji_Properties).
+[`emoji-data.txt`](https://www.unicode.org/reports/tr51/tr51-29.html#Emoji_Properties).
 
 ### Values and tables
 

@@ -7,11 +7,11 @@
 </div>
 
 Unicode text segmentation for Luau: grapheme clusters, words and sentences, as
-[UAX #29](https://www.unicode.org/reports/tr29/) defines them. Part of [unicode-luau](../../README.md).
+[UAX #29](https://www.unicode.org/reports/tr29/tr29-47.html) defines them. Part of [unicode-luau](../../README.md).
 
 - Spec compliant: checked against the official Unicode test files, and fuzzed against
   [ICU](https://icu.unicode.org).
-- Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
+- Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime
   supports it.
@@ -74,13 +74,14 @@ Run your code with `lute pkg run` so that `require("@unicode-segmentation")` res
 
 ## API
 
-All segment indices are 1-based byte offsets in the original string.
+All segment indices are 1-based byte offsets in the original string. Invalid UTF-8 raises an error.
 
 ### Segment Types
 
 - `Segment`: `{ segment: string, index: number }`
-- `WordSegment`: `{ segment: string, index: number, isWordLike: boolean }`. A word is word-like if it has an
-  Alphabetic code point or a number (General_Category N).
+- `WordSegment`: `{ segment: string, index: number, isWordLike: boolean }`. `isWordLike` tells
+  words from the spaces and punctuation between them. It is true when the segment has an Alphabetic code point or a
+  number (General_Category Nd, Nl or No). It is not part of UAX #29, and ICU's word status differs for some segments.
 
 ### Grapheme Segmentation
 
@@ -117,7 +118,7 @@ Unicode® 17.0.0, and Unicode® Standard Annex #29, [revision 47](https://www.un
 
 ## Runtime compatibility
 
-The package needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
+The package needs a Luau that knows the `const` keyword, which came in release 0.711. It also needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
 
 ## Acknowledgments
 

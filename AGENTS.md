@@ -30,7 +30,8 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run generate` | Rewrites every package's `src/generated/` and test data from `unicode-data/` |
 | `lute run fetch-data` | Downloads the Unicode files that `.lute/lib/config.luau` lists into `unicode-data/` |
 | `lute run bench [text]` | Times segmentation, line breaking, bidi, normalization, case mapping and width interpreted, as written and all native, or only the cases whose name contains the text |
-| `lute run fuzz <target> exhaustive 3` | Compares a package with ICU: `grapheme`, `word`, `sentence`, `line`, `bidi`, `normalization` or `casemap`. Needs a C compiler, `pkg-config` and ICU 78 (`brew install icu4c@78`), and `bidi` needs `cargo` too |
+| `lute run fuzz <target> exhaustive 3` | Compares a package with ICU: `grapheme`, `word`, `sentence`, `line`, `normalization`, `casemap` or `titlecase`. Needs a C compiler, `pkg-config` and ICU 78 (`brew install icu4c@78`) |
+| `lute run fuzz bidi exhaustive 3` | Compares levels and order with Unicode's own implementation of UAX #9. Needs a C compiler |
 | `lute run fuzz width exhaustive 3` | Compares string and code point widths with Rust's `unicode-width`. Needs `cargo` |
 | `lute run build` | Builds each package into `build/<name>/` for Wally and Rojo |
 | `lute run smoke` | Builds `build/smoke/smoke.rbxl`, which installs the packages the way Wally does and runs smoke cases |
@@ -54,13 +55,16 @@ lute check packages/core/src/rangeTable.luau
 | `packages/*/src/generated/` | Unicode data, written by `lute run generate`. Never edit it |
 | `packages/*/benches/` | What `lute run bench` runs |
 | `unicode-data/` | The Unicode files for the version in `.lute/lib/config.luau` |
+| `unicode-data/bidi-reference/` | The sources of Unicode's own implementation of UAX #9, unmodified |
 | `.lute/*.luau` | The commands above. `.lute/lib/command.luau` lists the paths they cover |
 | `.lute/lib/` | Parsers, emitters and the package list shared by the commands |
 | `.lute/lints/` | Custom lint rules, applied to `packages/*/src/` only |
 | `.lute/smoke/cases.luau` | Smoke cases, run in Roblox by `lute run smoke` and in Lute by `lute run test` |
 | `.lute/tests/` | Tests of the commands themselves |
-| `fuzz/icu/` | The C program that prints what ICU makes of a text, for every fuzz target but `width` |
-| `fuzz/bidi-rust/`, `fuzz/width-rust/` | The Rust programs that `lute run fuzz bidi` asks for a second opinion, and that `lute run fuzz width` compares against |
+| `fuzz/icu/` | The C program that prints what ICU makes of a text, for every fuzz target but `bidi` and `width` |
+| `fuzz/bidi-reference/` | The C program that prints what Unicode's implementation of UAX #9 makes of a text |
+| `fuzz/width-rust/` | The Rust program that prints what the `unicode-width` crate makes of a text |
+| `fuzz/input.h` | How the C programs read a text |
 | `.config.luau` | Luau language mode, lint rules and the aliases between packages |
 
 ## Packages
@@ -78,6 +82,7 @@ lute check packages/core/src/rangeTable.luau
 ## Code rules
 
 - `packages/*/src/` uses only standard Luau. No Roblox globals (the type checker rejects them) and no `@std` or `@lute`.
+  The `portable_syntax` lint rejects syntax that stock Luau keeps behind an experimental flag, though Lute accepts it.
   The `portable_requires` lint enforces the require rules:
   - Require the package's own files with `./`, `../` or `@self/` and a string literal.
   - Require another package only by its alias, and only if `pkg.luau` lists it.
@@ -110,7 +115,7 @@ it to older Luau.** When unsure whether something is supported, try it: `lute ru
 | Feature | Form | Notes |
 | --- | --- | --- |
 | Constants | `const x = 1`, `const function f() end` | For every binding that is never reassigned; `prefer_const` enforces it. This fixes the binding, not the table it holds: use `table.freeze` for that |
-| Conditional bindings | `if const x = find() then`, `elseif const`, `while const`, and in `if` expressions | One name, no compound conditions. `false` fails the test as well as `nil` |
+| Conditional bindings | `if const x = find() then`, `elseif const`, `while const`, and in `if` expressions | One name, no compound conditions. `false` fails the test as well as `nil` Not in `packages/*/src/`: stock Luau keeps it behind an experimental flag |
 | Read-only types | `{ read T }`, `{ read [K]: V }`, `{ read x: T }` | For parameters a function does not modify. Callers can then pass narrower types |
 | Explicit type arguments | `newList<<number>>()` | When `T` cannot be inferred. Better than a cast |
 | Derived types | `keyof<T>`, `index<T, "key">`, `setmetatable<T, M>` | Instead of repeating a type |
@@ -131,10 +136,8 @@ const function widest(widths: { read number }): number?
 end
 
 const function describe(display: Display, widths: { read number }): string
-	if const width = widest(widths) then
-		return `{display}, {width} wide`
-	end
-	return display
+	const width = widest(widths)
+	return if width then `{display}, {width} wide` else display
 end
 ```
 
@@ -162,7 +165,7 @@ When Lute's version number changes, also update the `~/.lute/typedefs/` paths in
 
 - `.lute/lib/config.luau` pins one Unicode version for every package. Changing it is one change for the whole
   repository: fetch the data, regenerate, and release every package together.
-- `lute run fetch-data` downloads the files that `UNICODE_FILES` lists. `lute run generate` writes each package's
+- `lute run fetch-data` downloads the files that `UNICODE_FILES` and `BIDI_REFERENCE_FILES` list. `lute run generate` writes each package's
   `src/generated/` and the conformance test data, then formats them, so a run on unchanged data changes nothing.
 - Generated data is a packed range table (see `packages/core/README.md`), base64-encoded in the module.
 
@@ -172,6 +175,10 @@ Test behaviour through the public API where possible. A bug fix starts with a te
 
 - Unit tests use Lute's `@std/test`. Note the argument order of `assert.throwsWith(expectedEnding, func, ...)`.
 - Conformance tests run every case of the official Unicode test files. Never skip or edit a case to make it pass.
+- Every table that a package generates has a test that compares it with the Unicode files for every code point, through
+  the test's own reading of the files, as `packages/casemap/tests/data.test.luau` does. A test that reuses the
+  generator's parser or the package's own table repeats their mistakes.
+- A conformance test checks how many cases it ran against the total in the official file.
 - A test file too large to generate into a module, such as the bidi ones, is read from `unicode-data/` at test time,
   as `packages/bidi/tests/unicodeData.luau` does.
 - Test files can share modules: one worker of `lute test` runs several files. A test undoes what it changes in shared
@@ -187,11 +194,16 @@ fuzzer worth having.
 - Never change, correct or excuse the reference to make a comparison pass: no reimplemented rule in `fuzz/`, and no
   skipped check. A difference is a bug in the package until the text of the standard says otherwise. Read all of the
   text around a rule, not only its table or regular expression.
+- Where the text of the standard shows that a reference has a bug, end or leave out only the texts that reach it. Name
+  the function in the reference that is wrong, and test those texts in the package with results from the standard.
 - Leave a code point out of the inputs only where the reference deliberately implements something else, such as
   dictionaries for words, and say why where it is left out.
 - A test that asserts what the package does is no evidence that it is right. Say which rule or example of the standard
   an expected value comes from.
-- Build inputs from the Unicode files where a package's own tables could lack a distinction.
+- Build pools and exclusions from the Unicode files, never from a package's own tables: a table that lacks a distinction
+  would hide the mistake.
+- Each target sweeps every code point in contexts that tell its classes apart. `.lute/tests/fuzz-sweeps.test.luau`
+  fails when two classes give the same results.
 
 ## Benchmarks
 

@@ -6,13 +6,13 @@
 
 </div>
 
-NFC, NFD, NFKC and NFKD for Luau, as [UAX #15](https://www.unicode.org/reports/tr15/) defines them. Normalize text
+NFC, NFD, NFKC and NFKD for Luau, as [UAX #15](https://www.unicode.org/reports/tr15/tr15-57.html) defines them. Normalize text
 before you compare it, store it or use it as a key, so that strings that look the same are the same. Part of
 [unicode-luau](../../README.md).
 
 - Spec compliant: checked against every case of the official Unicode test file, and fuzzed against
   [ICU](https://icu.unicode.org).
-- Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
+- Runs anywhere: on Roblox, in Lute, and in other runtimes with a recent Luau.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table and a few packed buffers, the hot paths are compiled to
   native code where the runtime supports it, and text that is already normalized is returned as it is, without
@@ -65,8 +65,7 @@ Run your code with `lute pkg run` so that `require("@unicode-normalization")` re
 
 ## API
 
-Text is a UTF-8 string. Invalid UTF-8 raises an error, except in text that is all ASCII, which every form leaves as it
-is.
+Text is a UTF-8 string. Invalid UTF-8 raises an error.
 
 ### Types
 
@@ -91,7 +90,7 @@ change is copied as it is, and only the rest is normalized.
 - `normalization.isNormalized(text: string, form: Form): boolean`: whether the text is in `form`. It runs the quick
   check, and normalizes only when the quick check cannot tell.
 - `normalization.quickCheck(text: string, form: Form): QuickCheck`: the quick check of UAX #15, section 9. It reads
-  each code point once and allocates nothing. `"maybe"` comes only for NFC and NFKC.
+  each code point once. `"maybe"` comes only for NFC and NFKC.
 
 ### Lookups
 
@@ -110,4 +109,4 @@ Unicode® 17.0.0, and Unicode® Standard Annex #15, [revision 57](https://www.un
 
 ## Runtime compatibility
 
-The package needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
+The package needs a Luau that knows the `const` keyword, which came in release 0.711. It also needs `buffer`, `utf8`, `bit32` and the standard `string` and `table` libraries.
