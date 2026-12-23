@@ -12,7 +12,8 @@ const states: { [BidiInfo]: types.State } = {}
 setmetatable(states, { __mode = "k" })
 
 const function stateOf(info: BidiInfo): types.State
-	if const state = states[info] then
+	const state = states[info]
+	if state then
 		return state
 	end
 	error("expected a BidiInfo from bidi.analyze", 0)

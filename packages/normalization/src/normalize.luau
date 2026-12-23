@@ -301,7 +301,8 @@ const function compose()
 		const codepoint = codepoints[read]
 		const class = classes[read]
 		if starter ~= 0 and (write == starter or lastClass < class) then
-			if const composite = composePair(starterCodepoint, codepoint) then
+			const composite = composePair(starterCodepoint, codepoint)
+			if composite then
 				starterCodepoint = composite
 				codepoints[starter] = composite
 				continue
