@@ -1,7 +1,7 @@
 --- Writes the data of the width package: `packages/width/src/generated/width-data.luau`.
 ---
---- The rules are those of Rust's unicode-width crate, version 0.2.2 (its `scripts/unicode.py`), so that the two can be
---- fuzzed against each other. Each code point gets a width and a state for the string machine outside CJK mode and in
+--- The rules are those of Rust's unicode-width crate, version 0.2.2 (its `scripts/unicode.py`), but for the differences
+--- that `packages/width/README.md` lists. Each code point gets a width and a state for the string machine outside CJK mode and in
 --- it, and a set of flags (see `packages/width/src/states.luau`). Each distinct combination of these is a kind; the
 --- range table maps code points to kinds, and small arrays map kinds to the rest. Kind 0 is the default: one column,
 --- no state, no flags.
@@ -17,6 +17,9 @@ const MAX_CODEPOINT = ucdValues.MAX_CODEPOINT
 
 const states = widthStates.states
 const flags = widthStates.flags
+
+--- Decomposition_Type and Decomposition_Mapping in UnicodeData.txt.
+const DECOMPOSITION_FIELD = 6
 
 --- East_Asian_Width, resolved as unicode-width resolves it.
 const NARROW = 1
@@ -59,17 +62,6 @@ const function unicodeDataLines(data: string): { { string } }
 		table.insert(lines, fields)
 	end
 	return lines
-end
-
---- unicode-width reads decompositions from UnicodeData.txt with a regular expression that takes the first field from
---- the sixth to the fourteenth that matches it, not always the sixth. This finds the same field, so that the tables agree.
-const function firstFieldMatching(fields: { string }, pattern: string): string?
-	for index = 6, math.min(14, #fields - 1) do
-		if string.match(fields[index], pattern) then
-			return fields[index]
-		end
-	end
-	return nil
 end
 
 --- The code points that start a variation sequence with `selector` of the given style in emoji-variation-sequences.txt.
@@ -125,8 +117,8 @@ const function generate(read: Reader, generatedDirectory: string): string
 	eastAsian[0x0387 + 1] = AMBIGUOUS
 	-- A symbol with a stroke is as ambiguous as the symbol it decomposes to.
 	for _, fields in unicodeData do
-		if const decomposition = firstFieldMatching(fields, "^[0-9A-Z]+ 0338$") then
-			const base = tonumber(string.match(decomposition, "^(%x+)"), 16) :: number
+		if const digits = string.match(fields[DECOMPOSITION_FIELD], "^(%x+) 0338$") then
+			const base = tonumber(digits, 16) :: number
 			if eastAsian[base + 1] == AMBIGUOUS then
 				eastAsian[(tonumber(fields[1], 16) :: number) + 1] = AMBIGUOUS
 			end
@@ -162,6 +154,10 @@ const function generate(read: Reader, generatedDirectory: string): string
 	zero[0x115F + 1] = false
 	-- TIFINAGH CONSONANT JOINER is invisible only between two consonants.
 	zero[0x2D7F + 1] = false
+	-- HALFWIDTH KATAKANA VOICED SOUND MARK and its semi-voiced companion have a column of their own. They are in
+	-- Grapheme_Extend, but are letters of East_Asian_Width H, which stands for one half-width column (UAX #11).
+	zero[0xFF9E + 1] = false
+	zero[0xFF9F + 1] = false
 	-- DEVANAGARI CARET.
 	zero[0xA8FA + 1] = true
 
@@ -234,9 +230,9 @@ const function generate(read: Reader, generatedDirectory: string): string
 	assign(cjk, 0x0338, 0, states.COMBINING_LONG_SOLIDUS_OVERLAY)
 	assign(cjk, 0xFE00, 0, states.VARIATION_SELECTOR_1_2_OR_3)
 	assign(cjk, 0xFE02, 0, states.VARIATION_SELECTOR_1_2_OR_3)
+	assignBoth(0xFE0E, 0, states.VARIATION_SELECTOR_15)
 	-- Outside CJK mode only.
 	assign(narrow, 0xFE01, 0, states.VARIATION_SELECTOR_1_2_OR_3)
-	assign(narrow, 0xFE0E, 0, states.VARIATION_SELECTOR_15)
 
 	-- The flags.
 	const flagValues = ucdValues.newValues()
@@ -261,6 +257,12 @@ const function generate(read: Reader, generatedDirectory: string): string
 			flag(codepoint, flags.TEXT_PRESENTATION_SEQUENCE)
 		end
 	end
+	const modifiers, regionalIndicators = setOf(emojiData, "Emoji_Modifier"), setOf(propList, "Regional_Indicator")
+	forEach(emojiData, "Emoji", function(codepoint)
+		if not modifiers[codepoint + 1] and not regionalIndicators[codepoint + 1] then
+			flag(codepoint, flags.ZWJ_ELEMENT)
+		end
+	end)
 	forEach(emojiData, "Emoji_Modifier_Base", function(codepoint)
 		flag(codepoint, flags.EMOJI_MODIFIER_BASE)
 	end)
@@ -299,7 +301,9 @@ const function generate(read: Reader, generatedDirectory: string): string
 	end
 	const decompositions: { { composed: number, parts: { number } } } = {}
 	for _, fields in unicodeData do
-		if const decomposition = firstFieldMatching(fields, "^[0-9A-F ]+$") then
+		-- A compatibility decomposition starts with a tag in angle brackets.
+		const decomposition = fields[DECOMPOSITION_FIELD]
+		if string.match(decomposition, "^[%x ]+$") then
 			const parts: { number } = {}
 			for part in string.gmatch(decomposition, "%x+") do
 				table.insert(parts, tonumber(part, 16) :: number)

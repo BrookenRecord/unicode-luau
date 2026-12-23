@@ -1,7 +1,9 @@
---- The width fuzzer, compared with Rust's unicode-width crate (`fuzz/width-rust`), whose rules the package follows.
+--- The width fuzzer, compared with Rust's unicode-width crate (`fuzz/width-rust`), whose rules the package follows but
+--- for the differences that `packages/width/README.md` lists. `forReference` has those.
 ---
 --- The results are the text's width, its width in CJK mode, and the width of each code point as `width/cjk`, separated by
---- spaces, with `-` for a control character.
+--- spaces, with `-` for a control character. The width of code points on their own is that of the code points sent to
+--- the crate; `packages/width/tests/data.test.luau` has the others.
 
 const config = require("./config")
 const fs = require("@std/fs")
@@ -20,6 +22,7 @@ const CORPUS = {
 	"\u{1A10}\u{200D}\u{1A17}\u{1A15} \u{2D31}\u{2D7F}\u{2D31} \u{2D31}\u{200D}\u{2D31} \u{A4FC}\u{A4F8}",
 	"\u{10C03}\u{200D}\u{10C32} \u{16D63}\u{16D67}\u{16D67} \u{16D68}\u{16D68}",
 	"<\u{0338} =\u{0301}\u{0338} \u{0627}\u{0338}\u{0644} \u{2018}\u{FE00} \u{2019}\u{FE01} \u{201C}\u{FE02}",
+	"\u{261D}\u{FE0F}\u{1F3FB} \u{1F469}\u{200D}\u{1F4BB}\u{FE0E} \u{1F469}\u{200D}\u{1F21A}\u{FE0E} \u{FF76}\u{FF9E} =\u{1011B}\u{338}",
 	"\u{1100}\u{1161}\u{11A8} \u{115F}\u{1160} \u{0915}\u{094D}\u{0937} \u{17A4} \u{17D8} \u{A1} \u{3000}",
 }
 
@@ -51,6 +54,7 @@ const EXTRAS = {
 	0x201C,
 	0x20E3,
 	0x231A,
+	0x261D,
 	0x2764,
 	0x2D31,
 	0x2D7F,
@@ -62,6 +66,9 @@ const EXTRAS = {
 	0xFE02,
 	0xFE0E,
 	0xFE0F,
+	0xFF76,
+	0xFF9E,
+	0x1011B,
 	0x10C03,
 	0x10C32,
 	0x16D63,
@@ -70,6 +77,7 @@ const EXTRAS = {
 	0x16D69,
 	0x1F1E6,
 	0x1F1E7,
+	0x1F21A,
 	0x1F3F4,
 	0x1F3FB,
 	0x1F468,
@@ -85,16 +93,20 @@ const CONTEXTS = {
 	{ "", "\u{FE0F}" },
 	{ "", "\u{FE0E}" },
 	{ "", "\u{1F3FB}" },
+	{ "", "\u{FE0F}\u{1F3FB}" },
+	{ "\u{1F469}\u{200D}", "\u{FE0E}" },
+	{ "=", "\u{0338}" },
 	{ "\u{1F469}\u{200D}", "\u{200D}\u{1F469}" },
 	{ "", "\u{0338}" },
 	{ "\u{0644}", "\u{0627}" },
 	{ "", "\u{0627}" },
 	{ "\u{0644}", "" },
-	{ "=", "\u{0338}" },
 	{ "\u{1F1E6}", "\u{1F1E6}" },
 	{ "\u{5D0}\u{200D}", "\u{200D}\u{5DC}" },
 	{ "\u{17D2}", "\u{2D7F}\u{2D31}" },
 	{ "\u{A4F8}", "" },
+	{ "", "\u{A4FC}" },
+	{ "", "\u{200D}\u{2D31}" },
 }
 
 --- The code points that start a sequence with `selector` in `emoji-variation-sequences.txt`.
@@ -106,6 +118,73 @@ const function variationBases(selector: string): { [number]: boolean }
 	end
 	return bases
 end
+
+--- The crate's script reads decompositions with a regular expression that also matches the numeric value of these.
+const NUMBERS_READ_AS_DECOMPOSITIONS = {
+	[0x1011B] = true,
+	[0x1016B] = true,
+	[0x102F5] = true,
+	[0x109D4] = true,
+	[0x10E74] = true,
+	[0x1EC85] = true,
+	[0x1ED15] = true,
+}
+
+--- Returns the text for which the crate gives the widths that the package should give for `text`. The crate itself stays
+--- as it is, and its answer is compared in full. The differences:
+---
+--- - One VS16 between an emoji modifier base and a modifier does not count (UTS #51, section 2.4). It is left out.
+--- - VS15 on an element of an emoji ZWJ sequence breaks the sequence (UTS #51, section 2.7.1). The ZWJ is left out.
+--- - The numbers above have no decomposition. U+1011C is a number that the crate does not misread.
+--- - U+FF9E and U+FF9F take a column, as U+FF71 HALFWIDTH KATAKANA LETTER A does.
+const function newForReference(): (text: string) -> string
+	const modifierBase = inputs.readValues("emoji/emoji-data.txt", "Emoji_Modifier_Base")
+	const modifier = inputs.readValues("emoji/emoji-data.txt", "Emoji_Modifier")
+	const emoji = inputs.readValues("emoji/emoji-data.txt", "Emoji")
+	const regionalIndicator = inputs.readValues("PropList.txt", "Regional_Indicator")
+	const function isElement(codepoint: number?): boolean
+		return codepoint ~= nil
+			and emoji[codepoint] == "Emoji"
+			and modifier[codepoint] ~= "Emoji_Modifier"
+			and regionalIndicator[codepoint] ~= "Regional_Indicator"
+	end
+	return function(text: string): string
+		if not string.find(text, "[\xEF\xF0]") then
+			return text
+		end
+		const from: { number } = {}
+		for _, codepoint in utf8.codes(text) do
+			table.insert(from, codepoint)
+		end
+		const to: { number } = {}
+		for index, codepoint in from do
+			const before, after = from[index - 1], from[index + 1]
+			if
+				codepoint == 0xFE0F
+				and modifierBase[before] == "Emoji_Modifier_Base"
+				and modifier[after] == "Emoji_Modifier"
+			then
+				continue
+			end
+			if codepoint == 0xFE0E and isElement(before) then
+				-- `to` ends with the base, and any ZWJ before it.
+				const base = table.remove(to) :: number
+				while to[#to] == 0x200D do
+					table.remove(to)
+				end
+				table.insert(to, base)
+			end
+			if codepoint == 0xFF9E or codepoint == 0xFF9F then
+				table.insert(to, 0xFF71)
+			else
+				table.insert(to, if NUMBERS_READ_AS_DECOMPOSITIONS[codepoint] then 0x1011C else codepoint)
+			end
+		end
+		return utf8.char(table.unpack(to))
+	end
+end
+
+const forReference = newForReference()
 
 --- The properties that decide the width of a code point and what it does to its neighbors.
 const function kinds(): (codepoint: number) -> string
@@ -177,7 +256,7 @@ end
 
 const function describe(text: string): { string }
 	const parts: { string } = {}
-	for _, codepoint in utf8.codes(text) do
+	for _, codepoint in utf8.codes(forReference(text)) do
 		const narrow = codepointWidth(width.codepointWidth(codepoint))
 		table.insert(parts, `{narrow}/{codepointWidth(width.codepointWidthCjk(codepoint))}`)
 	end
@@ -187,4 +266,5 @@ end
 return table.freeze({
 	source = source,
 	describe = describe,
+	forReference = forReference,
 })

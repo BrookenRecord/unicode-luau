@@ -274,11 +274,40 @@ function inputs.writeLines(filePath: string, produce: (writeLine: (line: string)
 	fs.close(handle)
 end
 
---- Writes the output line of each input line: the line, and after a tab each, what `describe` returns for its text.
-function inputs.processFile(inputPath: string, outputPath: string, describe: (text: string) -> { string })
+--- Writes the texts of `inputPath` as `rewrite` changes them, and returns how many it changed.
+function inputs.rewriteFile(inputPath: string, outputPath: string, rewrite: (text: string) -> string): number
+	local changed = 0
 	inputs.writeLines(outputPath, function(writeLine)
 		for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
-			writeLine(`{line}\t{table.concat(describe(inputs.decodeLine(line)), "\t")}`)
+			const rewritten = inputs.encodeLine(rewrite(inputs.decodeLine(line)))
+			if rewritten ~= line then
+				changed += 1
+			end
+			writeLine(rewritten)
+		end
+	end)
+	return changed
+end
+
+--- Writes the output line of each input line: the line that the reference got for it, and after a tab each, what
+--- `describe` returns for its text.
+function inputs.processFile(
+	inputPath: string,
+	outputPath: string,
+	describe: (text: string) -> { string },
+	rewrite: ((text: string) -> string)?
+)
+	const sentLine: (text: string, line: string) -> string = if rewrite
+		then function(text: string): string
+			return inputs.encodeLine(rewrite(text))
+		end
+		else function(_: string, line: string): string
+			return line
+		end
+	inputs.writeLines(outputPath, function(writeLine)
+		for line in string.gmatch(fs.readFileToString(inputPath), "[^\n]+") do
+			const text = inputs.decodeLine(line)
+			writeLine(`{sentLine(text, line)}\t{table.concat(describe(text), "\t")}`)
 		end
 	end)
 end

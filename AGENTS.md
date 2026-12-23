@@ -165,7 +165,7 @@ When Lute's version number changes, also update the `~/.lute/typedefs/` paths in
 
 - `.lute/lib/config.luau` pins one Unicode version for every package. Changing it is one change for the whole
   repository: fetch the data, regenerate, and release every package together.
-- `lute run fetch-data` downloads the files that `UNICODE_FILES` and `BIDI_REFERENCE_FILES` list. `lute run generate` writes each package's
+- `lute run fetch-data` downloads the files that `.lute/lib/config.luau` lists. `lute run generate` writes each package's
   `src/generated/` and the conformance test data, then formats them, so a run on unchanged data changes nothing.
 - Generated data is a packed range table (see `packages/core/README.md`), base64-encoded in the module.
 
@@ -194,6 +194,8 @@ fuzzer worth having.
 - Never change, correct or excuse the reference to make a comparison pass: no reimplemented rule in `fuzz/`, and no
   skipped check. A difference is a bug in the package until the text of the standard says otherwise. Read all of the
   text around a rule, not only its table or regular expression.
+- Where a package differs from its reference on purpose, the fuzzer sends the reference an equivalent text and compares
+  its whole answer, as `forReference` in `.lute/lib/fuzz-width.luau` does. The package's README lists each difference.
 - Where the text of the standard shows that a reference has a bug, end or leave out only the texts that reach it. Name
   the function in the reference that is wrong, and test those texts in the package with results from the standard.
 - Leave a code point out of the inputs only where the reference deliberately implements something else, such as

@@ -1,6 +1,7 @@
 --!optimize 2
 
---- The width of code points and of strings, by the rules of Rust's unicode-width crate, version 0.2.2.
+--- The width of code points and of strings, by the rules of Rust's unicode-width crate, version 0.2.2, but for the
+--- differences that `README.md` lists.
 ---
 --- A string's width is not only the sum of its code points' widths: an emoji sequence, a flag or a ligature takes the
 --- width of one character. A small state machine reads the string from its end, and each code point adds a width,
@@ -27,6 +28,7 @@ const states = statesModule.states
 const DEFAULT = states.DEFAULT
 const LINE_FEED = states.LINE_FEED
 const EMOJI_MODIFIER = states.EMOJI_MODIFIER
+const VS16_EMOJI_MODIFIER = states.VS16_EMOJI_MODIFIER
 const REGIONAL_INDICATOR = states.REGIONAL_INDICATOR
 const SEVERAL_REGIONAL_INDICATOR = states.SEVERAL_REGIONAL_INDICATOR
 const EMOJI_PRESENTATION = states.EMOJI_PRESENTATION
@@ -73,6 +75,7 @@ const VS1_2_3_BIT = 0x0200
 const flags = statesModule.flags
 const EMOJI_PRESENTATION_SEQUENCE = flags.EMOJI_PRESENTATION_SEQUENCE
 const TEXT_PRESENTATION_SEQUENCE = flags.TEXT_PRESENTATION_SEQUENCE
+const ZWJ_ELEMENT = flags.ZWJ_ELEMENT
 const EMOJI_MODIFIER_BASE = flags.EMOJI_MODIFIER_BASE
 const JOINING_GROUP_LAM = flags.JOINING_GROUP_LAM
 const TRANSPARENT_ZERO_WIDTH = flags.TRANSPARENT_ZERO_WIDTH
@@ -80,6 +83,7 @@ const LIGATURE_TRANSPARENT = flags.LIGATURE_TRANSPARENT
 const SOLIDUS_TRANSPARENT = flags.SOLIDUS_TRANSPARENT
 
 const ZWJ = 0x200D
+const VS15 = 0xFE0E
 const VS16 = 0xFE0F
 
 --- The kind of a code point in the width table. A copy of unicode-core's range-table lookup, so that Luau can inline
@@ -179,7 +183,9 @@ end
 const function sequenceWidth(codepoint: number, nextState: number, cjk: boolean): (number?, number)
 	local state = nextState
 	if codepoint == VS16 then
-		return 0, setEmojiPresentation(state)
+		return 0, if state == EMOJI_MODIFIER then VS16_EMOJI_MODIFIER else setEmojiPresentation(state)
+	elseif codepoint == VS15 then
+		return 0, setTextPresentation(state)
 	end
 	if cjk then
 		if codepoint == 0xFE00 or codepoint == 0xFE02 then
@@ -189,13 +195,13 @@ const function sequenceWidth(codepoint: number, nextState: number, cjk: boolean)
 		if codepoint == 0xFE01 then
 			return 0, setVs123(state)
 		end
-		if codepoint == 0xFE0E then
-			return 0, setTextPresentation(state)
-		end
 	end
 	if not cjk and bit32.btest(state, VS15_BIT) then
 		if hasFlag(codepoint, TEXT_PRESENTATION_SEQUENCE) then
 			return 1, DEFAULT
+		elseif hasFlag(codepoint, ZWJ_ELEMENT) then
+			-- Still wide, but no part of a ZWJ sequence (UTS #51, section 2.7.1).
+			return WIDTHS[lookup(codepoint) + 1], DEFAULT
 		end
 		state = bit32.band(state, bit32.bnot(VS15_BIT))
 	elseif bit32.btest(state, VS1_2_3_BIT) then
@@ -369,10 +375,20 @@ const function step(codepoint: number, nextState: number, cjk: boolean): (number
 	local state = nextState
 	-- An emoji presentation sequence: a base followed by VS16.
 	if bit32.btest(state, VS16_BIT) then
-		if hasFlag(codepoint, EMOJI_PRESENTATION_SEQUENCE) then
+		if state == VS16_EMOJI_MODIFIER and hasFlag(codepoint, EMOJI_MODIFIER_BASE) then
+			-- UTS #51, section 2.4: the selector is ignored, and the modifier joins its base.
+			return 0, EMOJI_PRESENTATION
+		elseif hasFlag(codepoint, EMOJI_PRESENTATION_SEQUENCE) then
 			return if bit32.band(state, 0xB000) == 0x9000 then 0 else 2, EMOJI_PRESENTATION
 		end
 		state = unsetEmojiPresentation(state)
+	end
+	-- VS15 does not make an emoji narrow in CJK text, but it breaks a ZWJ sequence there too (UTS #51, section 2.7.1).
+	if cjk and bit32.btest(state, VS15_BIT) then
+		if hasFlag(codepoint, ZWJ_ELEMENT) then
+			return WIDTHS_CJK[lookup(codepoint) + 1], DEFAULT
+		end
+		state = bit32.band(state, bit32.bnot(VS15_BIT))
 	end
 	if
 		cjk

@@ -47,6 +47,10 @@ const TARGETS: { [string]: Target } = {
 	width = fuzzWidth,
 }
 
+--- For a package that differs from its reference on purpose: returns the text for which the reference must give what the
+--- package gives for `text`. It is `text` itself where the two do not differ.
+const FOR_REFERENCE: { [string]: (text: string) -> string } = { width = fuzzWidth.forReference }
+
 const args = { ... }
 if args[1] and (args[1] == "fuzz" or string.sub(args[1], -5) == ".luau") then
 	table.remove(args, 1)
@@ -213,7 +217,14 @@ const function runCase(mode: Mode): boolean
 	end)
 	log(`[fuzz] {mode} cases: {casesPath}`)
 
-	runCommand(`reference-{mode}`, `{reference} < {quote(casesPath)} > {quote(referencePath)}`, root)
+	local sentPath = casesPath
+	const forReference = FOR_REFERENCE[targetName]
+	if forReference then
+		sentPath = pathString(path.join(tempDir, `sent-{mode}.txt`))
+		const changed = inputs.rewriteFile(casesPath, sentPath, forReference)
+		log(`[fuzz] {mode}: {changed} texts rewritten for the reference, where the package differs from it on purpose`)
+	end
+	runCommand(`reference-{mode}`, `{reference} < {quote(sentPath)} > {quote(referencePath)}`, root)
 	log(`[fuzz] {mode} reference output: {referencePath}`)
 	const cases, answers = countLines(casesPath), countLines(referencePath)
 	if cases == 0 or cases ~= answers then
@@ -223,7 +234,7 @@ const function runCase(mode: Mode): boolean
 	log(`[fuzz] {mode}: {cases} texts`)
 
 	runStep(`luau-{mode}`, function()
-		inputs.processFile(casesPath, luauPath, target.describe)
+		inputs.processFile(casesPath, luauPath, target.describe, forReference)
 	end)
 	log(`[fuzz] {mode} luau output: {luauPath}`)
 
