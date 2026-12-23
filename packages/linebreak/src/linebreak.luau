@@ -482,8 +482,12 @@ const function split(input: string): { string }
 	return result
 end
 
---- The Line_Break class of a code point, as LineBreak.txt gives it, before LB1 resolves it.
+--- The Line_Break class of a code point, as LineBreak.txt gives it, before LB1 resolves it. A number that is not a
+--- code point has the default class.
 const function lineBreakClass(codepoint: number): number
+	if codepoint < 0 then
+		return classes.XX
+	end
 	return bit32.band(lookup(codepoint), CLASS_MASK)
 end
 

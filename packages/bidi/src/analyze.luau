@@ -168,10 +168,9 @@ const function nextEven(level: number): number
 end
 
 --- P2 and P3: the class of the first L, R or AL from `first` to `last`, skipping each isolate initiator up to its
---- matching PDI, as L or R; NONE if there is none. With `toMatchingPdi`, it stops at a PDI that closes no isolate in
---- the range, as X5c reads an FSI's text up to its matching PDI.
+--- matching PDI, as L or R; NONE if there is none.
 @native
-const function firstStrong(first: number, last: number, toMatchingPdi: boolean): number
+const function firstStrong(first: number, last: number): number
 	local depth = 0
 	for index = first, last do
 		const class = original[index]
@@ -180,8 +179,6 @@ const function firstStrong(first: number, last: number, toMatchingPdi: boolean):
 		elseif class == PDI then
 			if depth > 0 then
 				depth -= 1
-			elseif toMatchingPdi then
-				return NONE
 			end
 		elseif depth == 0 then
 			if class == L then
@@ -210,6 +207,30 @@ const function matchIsolates(first: number, last: number)
 			open -= 1
 		end
 	end
+end
+
+--- X5c: P2 and P3 for the text between an FSI and its matching PDI, or the end of the paragraph. It jumps over the
+--- isolates inside. So each character is read only for the innermost isolate around it, however deep they are nested.
+@native
+const function isolateDirection(initiator: number, last: number): number
+	local index = initiator + 1
+	while index <= last do
+		const class = original[index]
+		if class == L then
+			return L
+		elseif class == R or class == AL then
+			return R
+		elseif class == PDI then
+			return NONE
+		elseif isIn(ISOLATE_INITIATOR, class) then
+			index = matchingPdi[index]
+			if index == 0 then
+				return NONE
+			end
+		end
+		index += 1
+	end
+	return NONE
 end
 
 --- X1 to X8: the explicit level of each character, and the class that a directional override gives it.
@@ -246,7 +267,7 @@ const function explicitLevels(first: number, last: number, paragraphLevel: numbe
 			if override ~= NONE then
 				current[index] = override
 			end
-			const rightToLeft = if class == FSI then firstStrong(index + 1, last, true) == R else class == RLI
+			const rightToLeft = if class == FSI then isolateDirection(index, last) == R else class == RLI
 			const newLevel = if rightToLeft then nextOdd(level) else nextEven(level)
 			if newLevel <= MAX_DEPTH and overflowIsolates == 0 and overflowEmbeddings == 0 then
 				validIsolates += 1
@@ -333,6 +354,8 @@ const function resolveBrackets(length: number, startOfSequence: number, embeddin
 		const value = values[index]
 		if bit32.btest(value, OPEN_BRACKET) then
 			if open == MAX_OPEN_BRACKETS then
+				-- BD16 returns an empty list then, without the pairs found so far.
+				pairs = 0
 				break
 			end
 			open += 1
@@ -602,7 +625,7 @@ const function resolveParagraph(first: number, last: number, direction: Directio
 	if direction == "rtl" then
 		paragraphLevel = 1
 	elseif direction == "auto" then
-		paragraphLevel = if firstStrong(first, last, false) == R then 1 else 0
+		paragraphLevel = if firstStrong(first, last) == R then 1 else 0
 	end
 
 	local simple = paragraphLevel == 0
@@ -703,8 +726,11 @@ const function baseDirection(text: string): ("ltr" | "rtl")?
 	return nil
 end
 
---- The Bidi_Class of a code point.
+--- The Bidi_Class of a code point. A number that is not a code point has the default class.
 const function bidiClass(codepoint: number): number
+	if codepoint < 0 then
+		return L
+	end
 	return bit32.band(lookup(codepoint), CLASS_MASK)
 end
 

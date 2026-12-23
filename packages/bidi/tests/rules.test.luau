@@ -25,6 +25,33 @@ const function describe(items: { read { read index: number, read finish: number,
 end
 
 test.suite("Paragraphs", function(suite)
+	-- The reference implementation that the fuzzer compares with takes one paragraph.
+	suite:case("resolveAsTheyDoAlone", function(assert)
+		const paragraphs = {
+			`a {ALEF}(1)\n`,
+			`{RLI}{LRE}b\r\n`,
+			"\u{85}",
+			`{ALEF}{RLE}a{LRI}[\u{2029}`,
+			`{PDI}{PDF}{BET}] 1,2\r`,
+			`\u{2068}{ALEF}{PDI} a \u{1C}`,
+			`c {GIMEL}`,
+		}
+		for _, direction in { "auto", "ltr", "rtl" } :: { bidi.Direction } do
+			const whole = bidi.analyze(table.concat(paragraphs), direction)
+			assert.eq(#whole.paragraphs, #paragraphs)
+			local start = 0
+			for position, paragraph in paragraphs do
+				const alone = bidi.analyze(paragraph, direction)
+				assert.eq(whole.paragraphs[position].index, start + 1)
+				assert.eq(whole.paragraphs[position].level, alone.paragraphs[1].level)
+				for index, _ in utf8.codes(paragraph) do
+					assert.eq(bidi.levelAt(whole, start + index), bidi.levelAt(alone, index))
+				end
+				start += #paragraph
+			end
+		end
+	end)
+
 	suite:case("splitAfterSeparator", function(assert)
 		const info = bidi.analyze(`abc\u{2029}{ALEF}{BET}`)
 		assert.eq(describe(info.paragraphs), "1-6@0 7-10@1")
@@ -94,8 +121,16 @@ test.suite("BracketPairs", function(suite)
 
 	suite:case("stackOf63", function(assert)
 		assert.eq(closingLevel(string.rep("(", 62), "(", ")"), 1)
-		-- The 64th opening bracket ends the search for pairs in the sequence.
+		-- BD16: at the 64th opening bracket, "stop processing BD16 for the remainder of the isolating run sequence and
+		-- return an empty list". So the pairs found before it are gone too, as in Unicode's reference implementation.
 		assert.eq(closingLevel(string.rep("(", 63), "(", ")"), 0)
+		const pair = `{ALEF}({BET})a`
+		const closing = #pair - 1
+		assert.eq(bidi.levelAt(bidi.analyze(pair .. string.rep("(", 63), "ltr"), closing), 1)
+		assert.eq(bidi.levelAt(bidi.analyze(pair .. string.rep("(", 64), "ltr"), closing), 0)
+		-- Another isolating run sequence has a stack of its own.
+		const other = `{LRI}{string.rep("(", 64)}{PDI}`
+		assert.eq(bidi.levelAt(bidi.analyze(pair .. other, "ltr"), closing), 1)
 	end)
 
 	-- N0 c looks for the strong type nearest before the pair, in the isolating run sequence, so an isolate between them
@@ -181,5 +216,151 @@ test.suite("Lookups", function(suite)
 	suite:case("mirror", function(assert)
 		assert.eq(bidi.mirror(0x0028), 0x0029)
 		assert.eq(bidi.mirror(0x00AB), 0x00BB)
+	end)
+end)
+
+-- X5c gives an FSI the direction of its first strong character, not counting isolates inside it.
+test.suite("FirstStrongIsolates", function(suite)
+	const FSI = "\u{2068}"
+
+	--- The text with each FSI written as the RLI or LRI that X5c makes of it, found the long way.
+	const function explicit(codepoints: { number }): string
+		const result: { number } = {}
+		for position, codepoint in codepoints do
+			result[position] = codepoint
+			if codepoint ~= 0x2068 then
+				continue
+			end
+			result[position] = 0x2066
+			local depth = 0
+			for after = position + 1, #codepoints do
+				const other = codepoints[after]
+				if other >= 0x2066 and other <= 0x2068 then
+					depth += 1
+				elseif other == 0x2069 then
+					depth -= 1
+					if depth < 0 then
+						break
+					end
+				elseif depth == 0 and (other == 0x61 or other == 0x05D0) then
+					result[position] = if other == 0x05D0 then 0x2067 else 0x2066
+					break
+				end
+			end
+		end
+		return utf8.char(table.unpack(result))
+	end
+
+	suite:case("take the direction inside them", function(assert)
+		const POOL = { 0x2068, 0x2068, 0x2068, 0x2066, 0x2067, 0x2069, 0x2069, 0x61, 0x05D0, 0x20, 0x31 }
+		local state = 1
+		for _ = 1, 3000 do
+			const codepoints: { number } = {}
+			for position = 1, 24 do
+				state = state * 48271 % 2147483647
+				codepoints[position] = POOL[state * #POOL // 2147483647 + 1]
+			end
+			const text = utf8.char(table.unpack(codepoints))
+			const actual, expected = bidi.analyze(text, "ltr"), bidi.analyze(explicit(codepoints), "ltr")
+			for index, _ in utf8.codes(text) do
+				if bidi.levelAt(actual, index) ~= bidi.levelAt(expected, index) then
+					assert.eq(`{text} at byte {index}`, "the levels of an explicit isolate")
+					return
+				end
+			end
+		end
+	end)
+
+	suite:case("nested and unclosed", function(assert)
+		const count = 1000
+		const nested = string.rep(FSI, count) .. ALEF .. string.rep(PDI, count)
+		assert.eq(bidi.levelAt(bidi.analyze(nested, "ltr"), 1), 0)
+		assert.eq(bidi.baseDirection(string.rep(FSI, count) .. ALEF), nil)
+		-- Only the last FSI holds a strong character of its own.
+		const info = bidi.analyze(`{FSI}{FSI}{ALEF}`, "ltr")
+		assert.eq(bidi.levelAt(info, 4), 2)
+		assert.eq(bidi.levelAt(info, 7), 3)
+	end)
+end)
+
+test.suite("IsolatesInOverrides", function(suite)
+	const LRO = "\u{202D}"
+	const RLO = "\u{202E}"
+
+	--- The level of each character, with those that X9 removes left out.
+	const function levelsOf(text: string, from: number, to: number): string
+		const info = bidi.analyze(text, "ltr")
+		const levels: { [number]: number } = {}
+		for _, run in bidi.visualRuns(info, 1, #text) do
+			for byte = run.index, run.finish do
+				levels[byte] = run.level
+			end
+		end
+		const order = bidi.visualOrder(info, 1, #text)
+		table.sort(order)
+		const parts: { string } = {}
+		for _, index in order do
+			if index >= from and index <= to then
+				table.insert(parts, tostring(levels[index]))
+			end
+		end
+		return table.concat(parts, " ")
+	end
+
+	suite:case("pairAsBD9Says", function(assert)
+		-- X5c and X6a give the first FSI and PDI the class L, and they still match each other (BD9). In the second
+		-- isolate, the inner pair is between two AN, which N1 reads as R, so it gets level 3.
+		const second = `{RLI}\u{661}{RLI}{PDI}\u{661}{PDI}`
+		assert.eq(levelsOf(second, 1, #second), "0 2 1 1 2 0")
+		for _, override in { LRO, RLO } do
+			for _, initiator in { LRI, RLI, "\u{2068}" } do
+				const first = `{override}{initiator}{PDI}{PDF}`
+				assert.eq(levelsOf(first .. second, #first + 1, #first + #second), "0 2 1 1 2 0")
+			end
+		end
+	end)
+
+	-- X10: an isolate affects the text around it only as a neutral character, whatever is in it. Without a PDI of its
+	-- own, the text inside cannot end the isolate (BD9), and PDF cannot either (X7).
+	suite:case("contentsDoNotReachTheTextAround", function(assert)
+		const INSIDE = { LRO, RLO, RLE, LRE, PDF, LRI, RLI, "\u{2068}", "a", ALEF, "1", "\u{661}", "(", ")", " " }
+		const AROUND = { ALEF, "a", "1", "\u{661}", "(", ")", " ", "\u{300}", "+", RLE, LRO, PDF }
+		local state = 1
+		const function random(limit: number): number
+			state = state * 48271 % 2147483647
+			return state * limit // 2147483647 + 1
+		end
+		const function pick(from: { string }, length: number): string
+			const parts: { string } = {}
+			for position = 1, length do
+				parts[position] = from[random(#from)]
+			end
+			return table.concat(parts)
+		end
+		for _ = 1, 3000 do
+			-- L1 resets isolate characters at the end of the line, so the line ends with a letter.
+			const before, between, after = pick(AROUND, 4), pick(AROUND, 4), pick(AROUND, 4) .. "a"
+			-- As many PDI as the isolate has initiators close them all.
+			const contents = pick(INSIDE, 6)
+			const _, initiators = string.gsub(contents, "\u{2066}", "")
+			const _, more = string.gsub(contents, "\u{2067}", "")
+			const _, others = string.gsub(contents, "\u{2068}", "")
+			const closed = contents .. string.rep(PDI, initiators + more + others)
+			const function around(inside: string): string
+				const text = `{before}{LRI}{inside}{PDI}{between}{RLI}{inside}{PDI}{after}`
+				const second = #before + 3 + #inside + 3
+				const third = second + #between + 3 + #inside
+				return `{levelsOf(text, 1, #before + 3)}|{levelsOf(text, second - 2, second + #between + 3)}|{levelsOf(
+					text,
+					third + 1,
+					#text
+				)}`
+			end
+			const filled, empty = around(closed), around("")
+			if filled ~= empty then
+				assert.eq(`{before} {contents} {between} {after}: {filled}`, empty)
+				return
+			end
+		end
 	end)
 end)

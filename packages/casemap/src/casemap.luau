@@ -12,6 +12,7 @@ const unicodeCore = require("@unicode-core")
 
 -- The table format is unicode-core's. The constants are repeated as literals so that Luau folds them into the code.
 const BYTES_PER_RANGE = 8
+const MAX_CODEPOINT = 0x10FFFF
 const CODEPOINT_MASK = 0x1FFFFF
 const CATEGORY_SHIFT = 21
 
@@ -328,28 +329,44 @@ const function title(text: string): string
 	return buffer.readstring(output, 0, offset)
 end
 
+--- The case record of any number. Those that are not code points have the record of a code point without case.
+const function publicRecordOf(value: number): number
+	return recordOf(if value < 0 then MAX_CODEPOINT else value)
+end
+
 const function simpleLower(codepoint: number): number
-	return codepoint + LOWER.deltas[recordOf(codepoint)]
+	return codepoint + LOWER.deltas[publicRecordOf(codepoint)]
 end
 
 const function simpleUpper(codepoint: number): number
-	return codepoint + UPPER.deltas[recordOf(codepoint)]
+	return codepoint + UPPER.deltas[publicRecordOf(codepoint)]
 end
 
 const function simpleTitle(codepoint: number): number
-	return codepoint + TITLE.deltas[recordOf(codepoint)]
+	return codepoint + TITLE.deltas[publicRecordOf(codepoint)]
 end
 
 const function simpleFold(codepoint: number): number
-	return codepoint + FOLD.deltas[recordOf(codepoint)]
+	return codepoint + FOLD.deltas[publicRecordOf(codepoint)]
 end
 
 const function isCased(codepoint: number): boolean
-	return bit32.btest(RECORD_FLAGS[recordOf(codepoint)], CASED)
+	return bit32.btest(RECORD_FLAGS[publicRecordOf(codepoint)], CASED)
 end
 
 const function isCaseIgnorable(codepoint: number): boolean
-	return bit32.btest(RECORD_FLAGS[recordOf(codepoint)], CASE_IGNORABLE)
+	return bit32.btest(RECORD_FLAGS[publicRecordOf(codepoint)], CASE_IGNORABLE)
+end
+
+--- Whether the full case foldings of two texts are equal.
+const function equalsFolded(a: string, b: string): boolean
+	if a == b then
+		if utf8.len(a) == nil then
+			error("invalid UTF-8 code", 3)
+		end
+		return true
+	end
+	return fold(a) == fold(b)
 end
 
 return table.freeze({
@@ -362,6 +379,7 @@ return table.freeze({
 	simpleUpper = simpleUpper,
 	simpleTitle = simpleTitle,
 	simpleFold = simpleFold,
+	equalsFolded = equalsFolded,
 	isCased = isCased,
 	isCaseIgnorable = isCaseIgnorable,
 })

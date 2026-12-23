@@ -183,6 +183,10 @@ const function segmentUnicode(input: string): { WordSegment }
 	if input == "" then
 		return {}
 	end
+	-- The loop skips from one character to the next, which would step over stray continuation bytes.
+	if utf8.len(input) == nil then
+		error("invalid UTF-8 code", 3)
+	end
 
 	const segments = {}
 	const length = #input

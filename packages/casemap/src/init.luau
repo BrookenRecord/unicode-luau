@@ -26,9 +26,10 @@ function api.fold(text: string): string
 end
 
 --- Whether two texts are equal without regard to case: whether their full case foldings are equal (default caseless
---- matching, D144). Normalize both first if they may differ in normalization too.
+--- matching, D144). It is not canonical caseless matching (D145), which normalizes both texts to NFD before and after
+--- folding them.
 function api.equalsFolded(a: string, b: string): boolean
-	return a == b or casemap.fold(a) == casemap.fold(b)
+	return casemap.equalsFolded(a, b)
 end
 
 --- The Simple_Lowercase_Mapping of a code point: one code point, itself when it has none.

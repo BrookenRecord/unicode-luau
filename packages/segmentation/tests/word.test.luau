@@ -189,6 +189,15 @@ test.suite("WordEdgeCases", function(suite)
 
 	-- WB3c joins ZWJ and an emoji. U+24C2 CIRCLED LATIN CAPITAL LETTER M is an emoji and an ALetter, so WB5 to WB13b
 	-- apply after it.
+	-- WB6 needs a letter after the colon. Without one, the colon and its alphabetic mark are a segment of their own.
+	suite:case("wordLikeMarkAfterAColon", function(assert)
+		const flags: { string } = {}
+		for _, word in segmenter.words("\u{2C2}:\u{345} ") do
+			table.insert(flags, `{#word.segment} {word.isWordLike}`)
+		end
+		assert.eq(table.concat(flags, ", "), "2 false, 3 true, 1 false")
+	end)
+
 	suite:case("zwjThenPictographicLetter", function(assert)
 		for _, input in
 			{ "\u{200D}\u{24C2}a", "a\u{200D}\u{24C2}a", "a'\u{200D}\u{24C2}1", "\u{1F469}\u{200D}\u{24C2}_a" }

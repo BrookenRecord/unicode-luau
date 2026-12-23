@@ -40,6 +40,13 @@ const SHORT_NAMES: { [string]: string } = {
 }
 
 test.suite("BidiData", function(suite)
+	suite:case("codePointsOutsideTheRange", function(assert)
+		for _, codepoint in { -1, 0x110000, 0x7FFFFFFF } do
+			assert.eq(bidi.bidiClass(codepoint), classes.L)
+			assert.eq(bidi.mirror(codepoint), nil)
+		end
+	end)
+
 	suite:case("bidiClass", function(assert)
 		const values = unicodeData.values("extracted/DerivedBidiClass.txt")
 		const numbers = classes :: { [string]: number }

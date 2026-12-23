@@ -132,3 +132,24 @@ test.suite("InvalidUtf8", function(suite)
 		assert.throws(casemap.title, "a\xFF")
 	end)
 end)
+
+test.suite("Input", function(suite)
+	suite:case("equalsFoldedChecksEqualTexts", function(assert)
+		for _, invalid in { "\xFF", "a\x80", "\xE2\x82", "\xED\xA0\x80" } do
+			assert.eq((pcall(casemap.equalsFolded, invalid, invalid)), false)
+			assert.eq((pcall(casemap.equalsFolded, invalid, "a")), false)
+			assert.eq((pcall(casemap.equalsFolded, "a", invalid)), false)
+		end
+	end)
+
+	suite:case("codePointsOutsideTheRange", function(assert)
+		for _, codepoint in { -1, 0x110000, 0x7FFFFFFF } do
+			assert.eq(casemap.simpleLower(codepoint), codepoint)
+			assert.eq(casemap.simpleUpper(codepoint), codepoint)
+			assert.eq(casemap.simpleTitle(codepoint), codepoint)
+			assert.eq(casemap.simpleFold(codepoint), codepoint)
+			assert.eq(casemap.isCased(codepoint), false)
+			assert.eq(casemap.isCaseIgnorable(codepoint), false)
+		end
+	end)
+end)
