@@ -11,7 +11,7 @@ The Unicode Standard defines them in section 3.13. Luau's `string.lower` and `st
 [unicode-luau](../../README.md).
 
 - Spec compliant: checked for every code point against `UnicodeData.txt`, `SpecialCasing.txt` and `CaseFolding.txt`,
-  and fuzzed against [ICU4X](https://github.com/unicode-org/icu4x).
+  and fuzzed against [ICU](https://icu.unicode.org).
 - Full mappings: one code point can become several, as `ß` becomes `SS`, and `Σ` lowercases to `ς` at the end of a
   word.
 - Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.

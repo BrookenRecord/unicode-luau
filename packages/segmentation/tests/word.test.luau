@@ -173,6 +173,38 @@ test.suite("WordEdgeCases", function(suite)
 		assert.eq(false, segments[2].isWordLike)
 	end)
 
+	suite:case("wordLikeWithMarks", function(assert)
+		-- Letters without a Word_Break class, such as Hiragana and Thai ones, stay word-like when a mark follows.
+		for _, input in { "\u{304B}", "\u{304B}\u{3099}", "\u{E17}\u{E35}", "\u{E17}\u{E35}\u{E48}" } do
+			const segments = segmenter.words(input)
+			assert.eq(1, #segments)
+			assert.eq(true, segments[1].isWordLike)
+		end
+		assert.eq(false, segmenter.words("!\u{301}")[1].isWordLike)
+		-- U+00B8 CEDILLA is an ALetter but not alphabetic. The colon and its alphabetic mark are a word of their own.
+		const segments = segmenter.words("\u{B8}:\u{345}")
+		assert.eq({ false, true }, { segments[1].isWordLike, segments[2].isWordLike })
+	end)
+
+	-- WB3c joins ZWJ and an emoji. U+24C2 CIRCLED LATIN CAPITAL LETTER M is an emoji and an ALetter, so WB5 to WB13b
+	-- apply after it.
+	suite:case("zwjThenPictographicLetter", function(assert)
+		for _, input in
+			{ "\u{200D}\u{24C2}a", "a\u{200D}\u{24C2}a", "a'\u{200D}\u{24C2}1", "\u{1F469}\u{200D}\u{24C2}_a" }
+		do
+			const segments = segmenter.words(input)
+			assert.eq(1, #segments)
+			assert.eq(true, segments[1].isWordLike)
+		end
+	end)
+
+	-- WB6 and WB12 look past the ZWJ, and an emoji is not what they look for.
+	suite:case("zwjPictographicAfterMidLetter", function(assert)
+		assert.eq({ "a", "'\u{200D}\u{1F4BB}" }, segmenter.splitWords("a'\u{200D}\u{1F4BB}"))
+		assert.eq({ "1", ".\u{200D}\u{24C2}" }, segmenter.splitWords("1.\u{200D}\u{24C2}"))
+		assert.eq({ "\u{5D0}", '"\u{200D}\u{24C2}' }, segmenter.splitWords('\u{5D0}"\u{200D}\u{24C2}'))
+	end)
+
 	suite:case("underscoreNotWordLike", function(assert)
 		const segments = segmenter.words("_")
 

@@ -10,7 +10,7 @@ Unicode line breaking for Luau: where text may wrap, and where it must, as [UAX 
 defines them. Part of [unicode-luau](../../README.md).
 
 - Spec compliant: checked against every case of the official Unicode test file, and fuzzed against
-  [ICU4X](https://github.com/unicode-org/icu4x)'s line segmenter.
+  [ICU](https://icu.unicode.org)'s line break rules.
 - Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table, the hot paths are compiled to native code where the

@@ -55,35 +55,38 @@ jobs:
         run: lute run smoke
 
   fuzz:
-    name: Fuzz against Rust
+    name: Fuzz ${{ matrix.target }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [grapheme, word, sentence, line, bidi, normalization, casemap, width]
+    env:
+      # An ICU with the Unicode version in `.lute/lib/config.luau`. `lute run fuzz` fails with any other.
+      ICU_VERSION: "78.3"
+      ICU_SHA256: 9c8abe58a20cf82ea22341d8125272094f7fca2414173cbc2d8742feb84566a2
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: CompeyDev/setup-rokit@v0.2.2
+      - name: Install ICU
+        if: matrix.target != 'width'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/icu.tgz" \
+            "https://github.com/unicode-org/icu/releases/download/release-$ICU_VERSION/icu4c-$ICU_VERSION-Ubuntu22.04-x64.tgz"
+          echo "$ICU_SHA256  $RUNNER_TEMP/icu.tgz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/icu"
+          tar -xzf "$RUNNER_TEMP/icu.tgz" -C "$RUNNER_TEMP/icu"
+          # The archive holds a tree for /usr/local.
+          sudo cp -a "$(find "$RUNNER_TEMP/icu" -type d -path '*/usr/local' | head -n 1)/." /usr/local/
+          sudo ldconfig
+          echo "PKG_CONFIG_PATH=/usr/local/lib/pkgconfig" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
+        if: matrix.target == 'bidi' || matrix.target == 'width'
         with:
           workspaces: |
-            fuzz/word-rust
-            fuzz/line-rust
             fuzz/bidi-rust
-            fuzz/normalization-rust
-            fuzz/casemap-rust
             fuzz/width-rust
-      - name: Fuzz word boundaries
-        run: lute run fuzz word exhaustive 3
-      - name: Fuzz line breaks
-        if: success() || failure()
-        run: lute run fuzz line exhaustive 3
-      - name: Fuzz bidi levels and order
-        if: success() || failure()
-        run: lute run fuzz bidi exhaustive 3
-      - name: Fuzz normalization
-        if: success() || failure()
-        run: lute run fuzz normalization exhaustive 3
-      - name: Fuzz case mapping
-        if: success() || failure()
-        run: lute run fuzz casemap exhaustive 3
-      - name: Fuzz width
-        if: success() || failure()
-        run: lute run fuzz width exhaustive 3
+      # Bidi has a fixed seed, for the reason that `.lute/fuzz.luau` gives. The others get a new one each time.
+      - name: Fuzz
+        run: lute run fuzz ${{ matrix.target }} exhaustive 3 ${{ matrix.target == 'bidi' && '14' || '' }}

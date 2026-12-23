@@ -196,6 +196,8 @@ const function segmentUnicode(input: string): { WordSegment }
 		local cat = WC_ANY
 		local saveIndex = index
 		local saveCat = WC_ANY
+		-- Whether what is before `saveIndex` is word-like.
+		local saveWordLike = false
 		local skippedFormatExtend = false
 		local segmentEnd = length
 		local nextStart = length + 1
@@ -217,17 +219,29 @@ const function segmentUnicode(input: string): { WordSegment }
 
 			if state ~= STATE_START and (cat == WC_EXTEND or cat == WC_FORMAT or cat == WC_ZWJ) then
 				skippedFormatExtend = true
+				segmentWordLike = segmentWordLike or wordLike
 				index = nextIndex
 				continue
 			end
 
 			if prevZwj and isExtendedPictographic(codepoint) then
-				state = STATE_EMOJI
-				index = nextIndex
-				continue
-			end
-
-			if state == STATE_START then
+				-- WB3c: ZWJ × Extended_Pictographic. Some of these are letters, and the later rules treat them as such.
+				const isLetter = cat == WC_ALETTER
+				if
+					state == STATE_FORMAT
+					and (
+						formatType == FORMAT_REQUIRE_HLETTER
+						or formatType == FORMAT_REQUIRE_NUMERIC
+						or (formatType == FORMAT_REQUIRE_LETTER and not isLetter)
+					)
+				then
+					-- WB6, WB7b and WB12 look past the ZWJ and do not find what they need, so the break is before the
+					-- punctuation.
+					boundary = true
+				else
+					state = if isLetter then STATE_LETTER else STATE_EMOJI
+				end
+			elseif state == STATE_START then
 				if cat == WC_CR then
 					const nextCat = peekCategory(input, nextIndex)
 					if nextCat == WC_LF then
@@ -257,6 +271,7 @@ const function segmentUnicode(input: string): { WordSegment }
 					if peekCatValue == WC_FORMAT or peekCatValue == WC_EXTEND or peekCatValue == WC_ZWJ then
 						state = STATE_FORMAT
 						formatType = FORMAT_ACCEPT_NONE
+						segmentWordLike = wordLike
 						index = nextIndex
 						continue
 					end
@@ -280,6 +295,7 @@ const function segmentUnicode(input: string): { WordSegment }
 				elseif state == STATE_HLETTER and cat == WC_DOUBLE_QUOTE then
 					saveIndex = currIndex
 					saveCat = cat
+					saveWordLike = segmentWordLike
 					state = STATE_FORMAT
 					formatType = FORMAT_REQUIRE_HLETTER
 				elseif state == STATE_HLETTER and cat == WC_SINGLE_QUOTE then
@@ -288,6 +304,7 @@ const function segmentUnicode(input: string): { WordSegment }
 				elseif cat == WC_MIDLETTER or cat == WC_MIDNUMLET or cat == WC_SINGLE_QUOTE then
 					saveIndex = currIndex
 					saveCat = cat
+					saveWordLike = segmentWordLike
 					state = STATE_FORMAT
 					formatType = FORMAT_REQUIRE_LETTER
 				else
@@ -305,6 +322,7 @@ const function segmentUnicode(input: string): { WordSegment }
 				elseif cat == WC_MIDNUM or cat == WC_MIDNUMLET or cat == WC_SINGLE_QUOTE then
 					saveIndex = currIndex
 					saveCat = cat
+					saveWordLike = segmentWordLike
 					state = STATE_FORMAT
 					formatType = FORMAT_REQUIRE_NUMERIC
 				else
@@ -381,6 +399,7 @@ const function segmentUnicode(input: string): { WordSegment }
 				then
 					idx = saveIndex
 					cat = saveCat
+					segmentWordLike = saveWordLike
 					takeCurrent = false
 				end
 
@@ -413,6 +432,7 @@ const function segmentUnicode(input: string): { WordSegment }
 				)
 			then
 				segmentEnd = saveIndex - 1
+				segmentWordLike = saveWordLike
 				nextStart = saveIndex
 			else
 				segmentEnd = length

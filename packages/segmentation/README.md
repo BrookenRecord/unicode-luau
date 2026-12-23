@@ -9,8 +9,8 @@
 Unicode text segmentation for Luau: grapheme clusters, words and sentences, as
 [UAX #29](https://www.unicode.org/reports/tr29/) defines them. Part of [unicode-luau](../../README.md).
 
-- Spec compliant: checked against the official Unicode test files, and fuzzed against Rust's
-  [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation).
+- Spec compliant: checked against the official Unicode test files, and fuzzed against
+  [ICU](https://icu.unicode.org).
 - Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is compressed, and the hot paths are compiled to native code where the runtime
@@ -79,7 +79,8 @@ All segment indices are 1-based byte offsets in the original string.
 ### Segment Types
 
 - `Segment`: `{ segment: string, index: number }`
-- `WordSegment`: `{ segment: string, index: number, isWordLike: boolean }`
+- `WordSegment`: `{ segment: string, index: number, isWordLike: boolean }`. A word is word-like if it has an
+  Alphabetic code point or a number (General_Category N).
 
 ### Grapheme Segmentation
 

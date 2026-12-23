@@ -56,10 +56,17 @@ test.suite("FinalSigma", function(suite)
 		assert.eq(casemap.title("α\u{3A3}^α"), "Α\u{3C3}^Α")
 	end)
 
-	suite:case("counts a code point that is both Cased and Case_Ignorable as cased", function(assert)
-		-- U+02B0 MODIFIER LETTER SMALL H is both.
-		assert.eq(casemap.lower("Α\u{3A3}\u{2B0}"), "α\u{3C3}\u{2B0}")
-		assert.eq(casemap.lower("\u{2B0}\u{3A3}"), "\u{2B0}\u{3C2}")
+	suite:case("skips a code point that is both Cased and Case_Ignorable", function(assert)
+		-- The operator * of Table 3-17 is possessive, so such a code point is never the cased letter of the context. The
+		-- standard gives U+0345 COMBINING GREEK YPOGEGRAMMENI as its example, with these four cases.
+		assert.eq(casemap.lower("\u{345}\u{3A3}"), "\u{345}\u{3C3}")
+		assert.eq(casemap.lower("\u{391}\u{345}\u{3A3}"), "\u{3B1}\u{345}\u{3C2}")
+		assert.eq(casemap.lower("\u{391}\u{3A3}\u{345}"), "\u{3B1}\u{3C2}\u{345}")
+		assert.eq(casemap.lower("\u{391}\u{3A3}\u{345}\u{391}"), "\u{3B1}\u{3C3}\u{345}\u{3B1}")
+		-- U+02B0 MODIFIER LETTER SMALL H is both too.
+		assert.eq(casemap.lower("\u{391}\u{3A3}\u{2B0}"), "\u{3B1}\u{3C2}\u{2B0}")
+		assert.eq(casemap.lower("\u{2B0}\u{3A3}"), "\u{2B0}\u{3C3}")
+		assert.eq(casemap.title("\u{391}\u{3A3}\u{2B0}"), "\u{391}\u{3C2}\u{2B0}")
 	end)
 
 	suite:case("is only for lowercase", function(assert)

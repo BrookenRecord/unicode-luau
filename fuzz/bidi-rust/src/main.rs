@@ -3,9 +3,10 @@
 //! checks `unicode-bidi` against the official test file first, so that a difference from the Luau package always
 //! points at the package.
 //!
-//! For each direction, each paragraph prints as `index-finish@level:levels:order`. The offsets are 1-based byte
-//! offsets, both inclusive. `levels` has the level of each character after rule L1, with the paragraph as one line, and
-//! `order` the byte offset of each character from left to right, without the characters that rule X9 removes.
+//! For each direction, each paragraph prints as `index-finish@level:directions:order`, as `.lute/lib/fuzz-bidi.luau`
+//! describes. The offsets are 1-based byte offsets, both inclusive.
+//!
+//! `lute run fuzz bidi` compares the package with ICU, and asks this program only about texts where they differ.
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -34,6 +35,8 @@ struct Paragraph {
     end: usize,
     level: u8,
     levels: Vec<u8>,
+    /// Whether rule X9 removes each character.
+    removed: Vec<bool>,
     /// 0-based byte offsets.
     order: Vec<usize>,
 }
@@ -52,11 +55,13 @@ fn resolve(text: &str, direction: Option<Level>) -> Vec<Paragraph> {
             .map(|position| starts[position])
             .filter(|&i| !removed_by_x9(info.original_classes[i]))
             .collect();
+        let removed = starts.iter().map(|&i| removed_by_x9(info.original_classes[i])).collect();
         result.push(Paragraph {
             start: line.start,
             end: line.end,
             level: para.level.number(),
             levels: char_levels.iter().map(|level| level.number()).collect(),
+            removed,
             order,
         });
     }
@@ -73,7 +78,11 @@ fn describe(paragraphs: &[Paragraph]) -> String {
                 p.start + 1,
                 p.end,
                 p.level,
-                join(p.levels.iter().map(|l| l.to_string()).collect()),
+                p.levels
+                    .iter()
+                    .zip(&p.removed)
+                    .map(|(level, &removed)| if removed { 'x' } else if level % 2 == 0 { 'l' } else { 'r' })
+                    .collect::<String>(),
                 join(p.order.iter().map(|i| (i + 1).to_string()).collect()),
             )
         })

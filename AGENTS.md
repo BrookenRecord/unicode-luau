@@ -30,11 +30,7 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run generate` | Rewrites every package's `src/generated/` and test data from `unicode-data/` |
 | `lute run fetch-data` | Downloads the Unicode files that `.lute/lib/config.luau` lists into `unicode-data/` |
 | `lute run bench [text]` | Times segmentation, line breaking, bidi, normalization, case mapping and width interpreted, as written and all native, or only the cases whose name contains the text |
-| `lute run fuzz word exhaustive 3` | Compares word boundaries with Rust's `unicode-segmentation`. Needs `cargo` |
-| `lute run fuzz line exhaustive 3` | Checks ICU4X against `LineBreakTest.txt`, then compares line breaks with it. Needs `cargo` |
-| `lute run fuzz bidi exhaustive 3` | Checks Rust's `unicode-bidi` against `BidiCharacterTest.txt`, then compares levels and visual order with it. Needs `cargo` |
-| `lute run fuzz normalization exhaustive 3` | Checks ICU4X against `NormalizationTest.txt`, then compares all four forms with it. Needs `cargo` |
-| `lute run fuzz casemap exhaustive 3` | Checks ICU4X against `UnicodeData.txt` and `CaseFolding.txt`, then compares lowercase, uppercase, title case and folding with it. Needs `cargo` |
+| `lute run fuzz <target> exhaustive 3` | Compares a package with ICU: `grapheme`, `word`, `sentence`, `line`, `bidi`, `normalization` or `casemap`. Needs a C compiler, `pkg-config` and ICU 78 (`brew install icu4c@78`), and `bidi` needs `cargo` too |
 | `lute run fuzz width exhaustive 3` | Compares string and code point widths with Rust's `unicode-width`. Needs `cargo` |
 | `lute run build` | Builds each package into `build/<name>/` for Wally and Rojo |
 | `lute run smoke` | Builds `build/smoke/smoke.rbxl`, which installs the packages the way Wally does and runs smoke cases |
@@ -63,7 +59,8 @@ lute check packages/core/src/rangeTable.luau
 | `.lute/lints/` | Custom lint rules, applied to `packages/*/src/` only |
 | `.lute/smoke/cases.luau` | Smoke cases, run in Roblox by `lute run smoke` and in Lute by `lute run test` |
 | `.lute/tests/` | Tests of the commands themselves |
-| `fuzz/word-rust/`, `fuzz/line-rust/`, `fuzz/bidi-rust/`, `fuzz/normalization-rust/`, `fuzz/casemap-rust/`, `fuzz/width-rust/` | The Rust programs that `lute run fuzz word`, `line`, `bidi`, `normalization`, `casemap` and `width` compare against |
+| `fuzz/icu/` | The C program that prints what ICU makes of a text, for every fuzz target but `width` |
+| `fuzz/bidi-rust/`, `fuzz/width-rust/` | The Rust programs that `lute run fuzz bidi` asks for a second opinion, and that `lute run fuzz width` compares against |
 | `.config.luau` | Luau language mode, lint rules and the aliases between packages |
 
 ## Packages
@@ -181,6 +178,20 @@ Test behaviour through the public API where possible. A bug fix starts with a te
   state, also when it fails.
 - `.lute/smoke/cases.luau` holds a few cases per package that run on Roblox as installed by Wally. Keep them few: the
   conformance suites run in Lute.
+
+### Fuzzing
+
+The official test files are samples. The fuzzers find what they leave out, and only an independent reference makes a
+fuzzer worth having.
+
+- Never change, correct or excuse the reference to make a comparison pass: no reimplemented rule in `fuzz/`, and no
+  skipped check. A difference is a bug in the package until the text of the standard says otherwise. Read all of the
+  text around a rule, not only its table or regular expression.
+- Leave a code point out of the inputs only where the reference deliberately implements something else, such as
+  dictionaries for words, and say why where it is left out.
+- A test that asserts what the package does is no evidence that it is right. Say which rule or example of the standard
+  an expected value comes from.
+- Build inputs from the Unicode files where a package's own tables could lack a distinction.
 
 ## Benchmarks
 

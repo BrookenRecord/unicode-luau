@@ -11,7 +11,7 @@ before you compare it, store it or use it as a key, so that strings that look th
 [unicode-luau](../../README.md).
 
 - Spec compliant: checked against every case of the official Unicode test file, and fuzzed against
-  [ICU4X](https://github.com/unicode-org/icu4x).
+  [ICU](https://icu.unicode.org).
 - Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table and a few packed buffers, the hot paths are compiled to

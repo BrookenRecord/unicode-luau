@@ -26,10 +26,8 @@ the ones you need. They share one data pipeline and one Unicode version, and are
 | [unicode-properties](packages/properties/README.md) | `brookenrecord/unicode-properties` | General_Category, East_Asian_Width, Script, Script_Extensions and the emoji properties |
 | [unicode-core](packages/core/README.md) | `brookenrecord/unicode-core` | Compressed Unicode range tables, shared by the other packages |
 
-- Spec compliant: every package is checked against the official Unicode test files. Segmentation is fuzzed against
-  Rust's [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation), line breaking against
-  [ICU4X](https://github.com/unicode-org/icu4x), bidi against Rust's [unicode-bidi](https://github.com/servo/unicode-bidi),
-  normalization and case mapping against ICU4X, and width against Rust's
+- Tested against the standard: every official Unicode test file that covers a package passes in full. Every package
+  that implements a Unicode algorithm is also fuzzed against [ICU](https://icu.unicode.org), and width against Rust's
   [unicode-width](https://github.com/unicode-rs/unicode-width).
 - Runs anywhere: only standard Luau, so the same code runs on Roblox, in Lute and in other runtimes.
 - No third-party dependencies: packages depend only on each other, and are small enough to review.

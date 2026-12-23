@@ -149,8 +149,8 @@ end
 
 --- Whether the code point at `position` is in the Final_Sigma context of Table 3-17: after a Cased code point and
 --- any number of Case_Ignorable ones, and not before any number of Case_Ignorable code points and a Cased one. The
---- context is the whole text, not one word. A code point that is both Cased and Case_Ignorable, such as U+0345, can be
---- the Cased one of either pattern, as the regular expressions of the table allow.
+--- context is the whole text, not one word. The `*` of the table's regular expressions is possessive: it takes every
+--- Case_Ignorable code point, also those that are Cased too, such as U+0345. So Case_Ignorable is tested first.
 @native
 const function isFinalSigma(position: number): boolean
 	local before = position - 1
@@ -159,21 +159,18 @@ const function isFinalSigma(position: number): boolean
 			return false
 		end
 		const flags = RECORD_FLAGS[recordOf(codepoints[before])]
-		if bit32.btest(flags, CASED) then
-			break
-		end
 		if not bit32.btest(flags, CASE_IGNORABLE) then
-			return false
+			if not bit32.btest(flags, CASED) then
+				return false
+			end
+			break
 		end
 		before -= 1
 	end
 	for after = position + 1, count do
 		const flags = RECORD_FLAGS[recordOf(codepoints[after])]
-		if bit32.btest(flags, CASED) then
-			return false
-		end
 		if not bit32.btest(flags, CASE_IGNORABLE) then
-			return true
+			return not bit32.btest(flags, CASED)
 		end
 	end
 	return true

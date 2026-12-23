@@ -9,8 +9,8 @@
 Bidirectional text for Luau: the embedding levels of mixed left-to-right and right-to-left text, and the visual order
 of each line, as [UAX #9](https://www.unicode.org/reports/tr9/) defines them. Part of [unicode-luau](../../README.md).
 
-- Spec compliant: checked against every case of both official Unicode test files, and fuzzed against Rust's
-  [unicode-bidi](https://github.com/servo/unicode-bidi).
+- Spec compliant: checked against every case of both official Unicode test files, and fuzzed against
+  [ICU](https://icu.unicode.org).
 - Runs anywhere: on Roblox, in Lute, and in any other Luau runtime.
 - No third-party dependencies: it needs only [unicode-core](../core/README.md) from this repository.
 - Small and fast: the Unicode data is one compressed table, the hot paths are compiled to native code where the
